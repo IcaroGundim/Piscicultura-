@@ -44,7 +44,7 @@ const baseBercario: BercarioLote = {
 };
 
 describe('calculateBercarioLote', () => {
-  it('calcula peso, ração e densidade (FCA=1, período padrão 5 meses)', () => {
+  it('estima a ração inicial (FCA=1, período padrão 5 meses) quando nada foi preenchido', () => {
     const result = calculateBercarioLote(baseBercario, tank(2000));
     // pesoTotal = 15000 * 0.1 = 1500; ganho = 1500 - 45 = 1455; ração = 1455 * 1
     expect(result.peso_total_kg).toBe(1500);
@@ -73,6 +73,24 @@ describe('calculateBercarioLote', () => {
     expect(calculateBercarioLote(baseBercario).densidade_kg_m2).toBe(0);
     expect(calculateBercarioLote(baseBercario, tank(0)).densidade_kg_m2).toBe(0);
   });
+
+  it('preserva a ração manual e deriva o total geral em sacos (kg ÷ 25)', () => {
+    const result = calculateBercarioLote(
+      {
+        ...baseBercario,
+        racao_periodo_kg: 800,
+        racao_mes_sc: 6.4,
+        racao_dia_sc: 0.25,
+        racao_total_sc: 40, // ignorado: o total em sacos é derivado do kg
+      },
+      tank(2000)
+    );
+    expect(result.peso_ganhar_kg).toBe(1455);
+    expect(result.racao_periodo_kg).toBe(800);
+    expect(result.racao_mes_sc).toBe(6.4);
+    expect(result.racao_dia_sc).toBe(0.25);
+    expect(result.racao_total_sc).toBe(32); // 800 kg ÷ 25 kg/saco
+  });
 });
 
 describe('calculateRecriaLote', () => {
@@ -91,7 +109,7 @@ describe('calculateRecriaLote', () => {
     periodo_meses: 5,
   };
 
-  it('aplica FCA de recria (1.4) e usa o período informado', () => {
+  it('estima a ração inicial com FCA de recria (1.4) quando nada foi preenchido', () => {
     const result = calculateRecriaLote(baseRecria, tank(1600), premissas);
     // pesoTotal = 3200 * 0.7 = 2240; ganho = 2240 - 320 = 1920; ração = 1920 * 1.4 = 2688
     expect(result.peso_total_kg).toBe(2240);
@@ -121,6 +139,27 @@ describe('calculateRecriaLote', () => {
     );
     expect(result.periodo_meses).toBe(premissas.periodo_recria);
   });
+
+  it('preserva a ração manual mesmo com novos pesos e período, derivando o total em sacos', () => {
+    const result = calculateRecriaLote(
+      {
+        ...baseRecria,
+        periodo_meses: 4,
+        racao_periodo_kg: 1500,
+        racao_mes_sc: 12,
+        racao_dia_sc: 0.5,
+        racao_total_sc: 99, // ignorado: derivado do total em kg
+      },
+      tank(1600),
+      premissas
+    );
+    expect(result.periodo_meses).toBe(4);
+    expect(result.peso_ganhar_kg).toBe(1920);
+    expect(result.racao_periodo_kg).toBe(1500);
+    expect(result.racao_mes_sc).toBe(12);
+    expect(result.racao_dia_sc).toBe(0.5);
+    expect(result.racao_total_sc).toBe(60); // 1500 kg ÷ 25 kg/saco
+  });
 });
 
 describe('calculateEngordaLote', () => {
@@ -141,7 +180,7 @@ describe('calculateEngordaLote', () => {
     periodo_meses: 5,
   };
 
-  it('usa conversão alimentar do lote e peso final por peixe', () => {
+  it('estima a ração inicial com a conversão do lote quando nada foi preenchido', () => {
     const result = calculateEngordaLote(baseEngorda, tank(23000), premissas);
     // pesoTotal = 6000 * 2.5 = 15000; ganho = 15000 - 4200 = 10800; ração = 10800 * 2 = 21600
     expect(result.peso_total_kg).toBe(15000);
@@ -161,5 +200,35 @@ describe('calculateEngordaLote', () => {
     );
     expect(result.peso_final_kg_peixe).toBe(premissas.peso_final_engorda);
     expect(result.conversao_alimentar).toBe(premissas.conversao_alimentar);
+  });
+
+  it('deriva a FCA da ração manual (ração ÷ peso a ganhar) e preserva os valores', () => {
+    const result = calculateEngordaLote(
+      {
+        ...baseEngorda,
+        racao_periodo_kg: 16200,
+        racao_mes_sc: 129.6,
+        racao_dia_sc: 5.18,
+        racao_total_sc: 648,
+      },
+      tank(23000),
+      premissas
+    );
+    // ganho = 10800; FCA derivada = 16200 / 10800 = 1.5
+    expect(result.conversao_alimentar).toBe(1.5);
+    expect(result.racao_periodo_kg).toBe(16200);
+    expect(result.racao_mes_sc).toBe(129.6);
+    expect(result.racao_total_sc).toBe(648);
+  });
+
+  it('FCA derivada é 0 quando não há peso a ganhar', () => {
+    const result = calculateEngordaLote(
+      { ...baseEngorda, qtd_peixes: 0, racao_periodo_kg: 100 },
+      tank(23000),
+      premissas
+    );
+    expect(result.peso_ganhar_kg).toBe(0);
+    expect(result.conversao_alimentar).toBe(0);
+    expect(result.racao_periodo_kg).toBe(100);
   });
 });

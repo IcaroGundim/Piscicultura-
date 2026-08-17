@@ -928,7 +928,7 @@ export default function TankDetailPanel({
 
             {/* Manejo Alimentar */}
             <div>
-              <SectionTitle>Manejo Alimentar (Projeção)</SectionTitle>
+              <SectionTitle>Manejo Alimentar</SectionTitle>
               <MetricFieldsList
                 fields={feedingFields}
                 phase={tank.phase}
@@ -938,8 +938,7 @@ export default function TankDetailPanel({
                 onEditChange={updateQuickEditInputValue}
                 onEditBlur={handleInlineBlur}
                 onEditKeyDown={handleInlineKeyDown}
-                editableTitle="Conversão alimentar"
-                computedTitle="Consumo de ração"
+                editableTitle="Consumo de ração"
               />
             </div>
           </div>

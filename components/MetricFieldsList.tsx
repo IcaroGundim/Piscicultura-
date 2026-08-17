@@ -23,7 +23,10 @@ interface MetricFieldsListProps {
   onEditKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   /** Rótulo do bloco de campos editáveis (ex.: Parâmetros). */
   editableTitle?: string;
-  /** Rótulo do bloco de campos calculados (ex.: Projeções). */
+  /**
+   * Rótulo do bloco de campos calculados (ex.: Projeções).
+   * Quando omitido, todos os campos ficam num único bloco.
+   */
   computedTitle?: string;
 }
 
@@ -62,7 +65,7 @@ export function MetricFieldsList({
   onEditBlur,
   onEditKeyDown,
   editableTitle = 'Parâmetros',
-  computedTitle = 'Projeções',
+  computedTitle,
 }: MetricFieldsListProps) {
   const editableFields = fields.filter((f) => !f.computed);
   const computedFields = fields.filter((f) => f.computed);
@@ -145,6 +148,16 @@ export function MetricFieldsList({
       </TableRow>
     );
   };
+
+  if (computedTitle === undefined) {
+    return (
+      <MetricCardShell title={editableTitle}>
+        <Table>
+          <TableBody>{fields.map(renderRow)}</TableBody>
+        </Table>
+      </MetricCardShell>
+    );
+  }
 
   return (
     <div className="space-y-3">

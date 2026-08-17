@@ -127,7 +127,6 @@ export const PHASE_FIELDS: Record<Exclude<TankPhase, 'vazio'>, FieldDef[]> = {
       highlight: true,
       color: 'text-amber-600',
       section: 'feeding',
-      computed: true,
     },
     {
       key: 'racao_mes_sc',
@@ -136,7 +135,6 @@ export const PHASE_FIELDS: Record<Exclude<TankPhase, 'vazio'>, FieldDef[]> = {
       unit: 'sacos',
       color: 'text-orange-600',
       section: 'feeding',
-      computed: true,
     },
     {
       key: 'racao_dia_sc',
@@ -145,7 +143,6 @@ export const PHASE_FIELDS: Record<Exclude<TankPhase, 'vazio'>, FieldDef[]> = {
       unit: 'sacos',
       color: 'text-yellow-600',
       section: 'feeding',
-      computed: true,
     },
     {
       key: 'racao_total_sc',
@@ -232,7 +229,6 @@ export const PHASE_FIELDS: Record<Exclude<TankPhase, 'vazio'>, FieldDef[]> = {
       highlight: true,
       color: 'text-amber-600',
       section: 'feeding',
-      computed: true,
     },
     {
       key: 'racao_mes_sc',
@@ -241,7 +237,6 @@ export const PHASE_FIELDS: Record<Exclude<TankPhase, 'vazio'>, FieldDef[]> = {
       unit: 'sacos',
       color: 'text-orange-600',
       section: 'feeding',
-      computed: true,
     },
     {
       key: 'racao_dia_sc',
@@ -250,7 +245,6 @@ export const PHASE_FIELDS: Record<Exclude<TankPhase, 'vazio'>, FieldDef[]> = {
       unit: 'sacos',
       color: 'text-yellow-600',
       section: 'feeding',
-      computed: true,
     },
     {
       key: 'racao_total_sc',
@@ -337,7 +331,6 @@ export const PHASE_FIELDS: Record<Exclude<TankPhase, 'vazio'>, FieldDef[]> = {
       highlight: true,
       color: 'text-amber-600',
       section: 'feeding',
-      computed: true,
     },
     {
       key: 'racao_mes_sc',
@@ -346,7 +339,6 @@ export const PHASE_FIELDS: Record<Exclude<TankPhase, 'vazio'>, FieldDef[]> = {
       unit: 'sacos',
       color: 'text-orange-600',
       section: 'feeding',
-      computed: true,
     },
     {
       key: 'racao_total_sc',
@@ -364,6 +356,7 @@ export const PHASE_FIELDS: Record<Exclude<TankPhase, 'vazio'>, FieldDef[]> = {
       unit: 'x',
       color: 'text-indigo-600',
       section: 'feeding',
+      computed: true,
     },
   ],
 };
