@@ -1,36 +1,47 @@
 'use client';
-
-import { useEffect, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, HardDrive } from 'lucide-react';
 import { useStore } from '@/lib/store';
+import { selectPersistedProjectState } from '@/lib/projectState';
+
+function downloadDraft() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify(selectPersistedProjectState(useStore.getState()))], {
+      type: 'application/json',
+    })
+  );
+  a.download = 'manati-rascunho-' + Date.now() + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 
 export default function SaveStatus() {
-  const saveStatus = useStore((s) => s.saveStatus);
-
-  // Evita divergência de hidratação no cliente.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  if (!mounted) return null;
-
-  if (saveStatus === 'error') {
+  const status = useStore((s) => s.saveStatus);
+  const local = useStore((s) => !s.updatedAt);
+  const retry = useStore((s) => s.retrySave);
+  if (status === 'error' || status === 'conflict')
     return (
-      <span
-        className="flex items-center gap-1.5 text-xs font-medium text-amber-200"
-        role="status"
-        aria-live="assertive"
+      <div
+        role="alert"
+        className="flex items-center flex-wrap justify-center gap-2 text-xs font-medium text-amber-900 bg-amber-50 w-full px-3 py-2"
       >
-        <AlertTriangle className="h-3.5 w-3.5" />
-        <span>Erro ao salvar</span>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="underline underline-offset-2 hover:text-white cursor-pointer"
-        >
-          Recarregar
+        <AlertTriangle size={15} />
+        {status === 'conflict'
+          ? 'Outra sessão alterou o projeto. Baixe seu rascunho antes de recarregar.'
+          : 'Alterações não salvas. Mantenha esta aba aberta.'}
+        {status === 'error' && (
+          <button className="underline" onClick={retry}>
+            Tentar novamente
+          </button>
+        )}
+        <button className="underline" onClick={downloadDraft}>
+          Baixar rascunho
         </button>
-      </span>
+      </div>
     );
-  }
-
-  return null;
+  return local ? (
+    <span role="status" className="flex items-center gap-1 text-xs text-teal-50 pb-1.5">
+      <HardDrive size={13} /> Modo local · dados apenas neste navegador
+    </span>
+  ) : null;
 }

@@ -1,46 +1,11 @@
 import { neon } from '@neondatabase/serverless';
-import {
-  MAX_CORRECOES,
-  type CorrecaoSaldo,
-  type CorrecaoSaldoInput,
-} from './correcoesHistory';
+import { MAX_CORRECOES, type CorrecaoSaldo, type CorrecaoSaldoInput } from './correcoesHistory';
 import type { LocationKey, MovimentacaoDirecao } from './types';
-
-type SqlClient = any;
 
 function getSqlClient() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) return null;
   return neon(databaseUrl);
-}
-
-let schemaReady: Promise<void> | null = null;
-
-async function ensureSchema(sql: SqlClient) {
-  if (!schemaReady) {
-    schemaReady = (async () => {
-      await sql`
-        CREATE TABLE IF NOT EXISTS correcao_saldo (
-          id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-          location text NOT NULL,
-          tank_id integer NOT NULL,
-          direcao text NOT NULL,
-          quantidade integer NOT NULL,
-          saldo_antes integer NOT NULL,
-          saldo_depois integer NOT NULL,
-          ano integer NOT NULL,
-          mes integer NOT NULL,
-          descricao text,
-          created_at timestamptz NOT NULL DEFAULT now()
-        )
-      `;
-      await sql`
-        CREATE INDEX IF NOT EXISTS correcao_saldo_created_idx
-        ON correcao_saldo (created_at DESC)
-      `;
-    })();
-  }
-  await schemaReady;
 }
 
 function toIso(value: unknown): string {
@@ -73,7 +38,6 @@ export async function listCorrecoes(limit = MAX_CORRECOES): Promise<CorrecaoSald
   const sql = getSqlClient();
   if (!sql) return [];
 
-  await ensureSchema(sql);
   const capped = Math.min(Math.max(1, Math.floor(limit)), MAX_CORRECOES);
   const rows = await sql`
     SELECT id, location, tank_id, direcao, quantidade, saldo_antes, saldo_depois,
@@ -98,7 +62,6 @@ export async function appendCorrecao(input: CorrecaoSaldoInput): Promise<Correca
     };
   }
 
-  await ensureSchema(sql);
   const rows = await sql`
     INSERT INTO correcao_saldo
       (location, tank_id, direcao, quantidade, saldo_antes, saldo_depois, ano, mes, descricao)

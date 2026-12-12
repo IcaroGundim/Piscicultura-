@@ -1,4 +1,5 @@
 'use client';
+import { TabTrack } from '@/components/ui/navigation-motion';
 
 import { useMemo, useState } from 'react';
 import { useStore } from '@/lib/store';
@@ -53,7 +54,8 @@ const MODE_CONFIG: Record<Mode, ModeConfig> = {
     countNoun: ['inclusão', 'inclusões'],
     tooltipWord: 'Incluídos',
     emptyTitle: 'Nenhuma inclusão de peixes ainda',
-    emptyHint: 'Inclusões de alevinos feitas no painel de um tanque aparecem aqui ao longo do tempo.',
+    emptyHint:
+      'Inclusões de alevinos feitas no painel de um tanque aparecem aqui ao longo do tempo.',
     match: (m) => m.tipo === 'povoamento' && m.direcao === 'entrada',
   },
   transferencia: {
@@ -75,7 +77,8 @@ const MODE_CONFIG: Record<Mode, ModeConfig> = {
     countNoun: ['venda', 'vendas'],
     tooltipWord: 'Vendidos',
     emptyTitle: 'Nenhuma venda de peixe ainda',
-    emptyHint: 'Vendas lançadas em Custos e vinculadas a um tanque aparecem aqui ao longo do tempo.',
+    emptyHint:
+      'Vendas lançadas em Custos e vinculadas a um tanque aparecem aqui ao longo do tempo.',
     match: (m) => m.tipo === 'venda',
   },
 };
@@ -122,11 +125,11 @@ function ChartTooltip({
 
 export default function TransfersTimeline() {
   const movimentacoes = useStore((s) => s.activeMovimentacoes);
-  const [mode, setMode] = useState<Mode>('transferencia');
+  const [mode, setMode] = useState<Mode>('inclusao');
 
   const config = MODE_CONFIG[mode];
 
-  const { chartData, totalCount, totalMoved } = useMemo(() => {
+  const { items, chartData, totalCount, totalMoved } = useMemo(() => {
     const items = movimentacoes.filter(MODE_CONFIG[mode].match);
 
     // Agrega a quantidade por mês, em ordem cronológica crescente (eixo X).
@@ -148,6 +151,7 @@ export default function TransfersTimeline() {
       }));
 
     return {
+      items: items.sort((a, b) => b.ano - a.ano || b.mes - a.mes),
       chartData: data,
       totalCount: items.length,
       totalMoved: items.reduce((s, m) => s + m.quantidade, 0),
@@ -162,18 +166,17 @@ export default function TransfersTimeline() {
 
   return (
     <div className="relative isolate flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card/90 p-4 shadow-sm shadow-blue-950/5 backdrop-blur-sm sm:p-5">
-      {/* Marca d'água do header */}
-      <HeaderIcon
-        aria-hidden
-        className="pointer-events-none absolute -right-4 -top-4 -z-10 h-28 w-28 -rotate-12 text-brand/[0.06]"
-      />
       {/* Header + toggle Inclusão / Transferência / Venda */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-sm font-bold text-foreground">{config.title}</h3>
+          <h3 className="text-lg font-semibold tracking-tight">{config.title}</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
         </div>
-        <div className="flex shrink-0 gap-0.5 rounded-lg border border-border bg-muted/40 p-0.5">
+        <TabTrack
+          label="Tipo de movimentação"
+          tone="solid"
+          className="flex max-w-full flex-wrap gap-0.5 rounded-lg border border-border bg-muted/40 p-0.5"
+        >
           {MODE_ORDER.map((value) => {
             const opt = MODE_CONFIG[value];
             const Icon = opt.icon;
@@ -191,53 +194,86 @@ export default function TransfersTimeline() {
                     : 'text-muted-foreground hover:text-foreground'
                 )}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="hidden sm:block h-3.5 w-3.5" />
                 {opt.label}
               </button>
             );
           })}
-        </div>
+        </TabTrack>
       </div>
 
       {/* Gráfico de linha temporal */}
       {chartData.length > 0 ? (
-        <div className="min-h-[220px] w-full flex-1 sm:min-h-[240px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData} margin={{ top: 10, right: 14, left: -8, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-              <XAxis
-                dataKey="periodo"
-                axisLine={false}
-                tickLine={false}
-                interval="preserveStartEnd"
-                tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
-              />
-              <YAxis
-                axisLine={false}
-                tickLine={false}
-                width={44}
-                allowDecimals={false}
-                tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
-                tickFormatter={(v) => Number(v).toLocaleString('pt-BR')}
-              />
-              <Tooltip
-                content={<ChartTooltip word={config.tooltipWord} />}
-                cursor={{ stroke: 'var(--brand)', strokeWidth: 1, strokeDasharray: '3 3' }}
-              />
-              <Line
-                type="monotone"
-                dataKey="valor"
-                stroke="var(--brand)"
-                strokeWidth={2.5}
-                dot={{ r: 3, fill: 'var(--brand)', strokeWidth: 0 }}
-                activeDot={{ r: 5 }}
-                animationDuration={600}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+        <>
+          {' '}
+          {chartData.length > 1 && (
+            <div className="h-[280px] w-full">
+              <ResponsiveContainer
+                width="100%"
+                height={280}
+                initialDimension={{ width: 480, height: 280 }}
+              >
+                <LineChart data={chartData} margin={{ top: 10, right: 14, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis
+                    dataKey="periodo"
+                    axisLine={false}
+                    tickLine={false}
+                    interval="preserveStartEnd"
+                    tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+                  />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    width={64}
+                    allowDecimals={false}
+                    tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                    tickFormatter={(v) => Number(v).toLocaleString('pt-BR')}
+                  />
+                  <Tooltip
+                    content={<ChartTooltip word={config.tooltipWord} />}
+                    cursor={{ stroke: 'var(--brand)', strokeWidth: 1, strokeDasharray: '3 3' }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="valor"
+                    stroke="var(--brand)"
+                    strokeWidth={2.5}
+                    dot={{ r: 3, fill: 'var(--brand)', strokeWidth: 0 }}
+                    activeDot={{ r: 5 }}
+                    animationDuration={600}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+          <ul key={mode} className="results-in max-h-96 overflow-y-auto divide-y">
+            {items.map((item) => (
+              <li key={item.id} className="flex items-center gap-3 py-3 text-sm">
+                <span className="rounded-lg p-2 bg-accent text-primary hidden sm:block">
+                  <HeaderIcon size={17} />
+                </span>
+                <div className="font-medium">
+                  Tanque {String(item.tankId).padStart(2, '0')}
+                  {item.tankDestino != null && (
+                    <> → Tanque {String(item.tankDestino).padStart(2, '0')}</>
+                  )}
+                  <p className="text-xs text-muted-foreground font-normal mt-0.5">
+                    {SHORT_MONTHS[item.mes - 1]}/{item.ano}
+                  </p>
+                </div>
+                <span className="ml-auto font-semibold tabular-nums">
+                  {item.quantidade.toLocaleString('pt-BR')} peixes
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
       ) : (
-        <div className="flex flex-1 flex-col items-center justify-center py-16 text-center">
+        <div
+          key={mode}
+          className="results-in flex flex-1 flex-col items-center justify-center py-16 text-center"
+        >
           <HeaderIcon className="mb-3 h-10 w-10 text-slate-300" />
           <p className="text-sm text-muted-foreground">{config.emptyTitle}</p>
           <p className="mt-1 max-w-[240px] text-xs text-muted-foreground/70">{config.emptyHint}</p>

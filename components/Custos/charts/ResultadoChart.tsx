@@ -28,7 +28,7 @@ export default function ResultadoChart({ data }: ResultadoChartProps) {
   return (
     <div className="flex h-full flex-col rounded-2xl border border-border bg-card/90 p-4 shadow-sm sm:p-5">
       <div className="mb-4">
-        <h3 className="text-sm font-bold text-foreground">Custos × Receitas × Resultado</h3>
+        <h3 className="text-lg font-semibold tracking-tight">Custos × Receitas × Resultado</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">
           Barras comparam entradas e saídas; a linha mostra o resultado do período.
         </p>
@@ -42,7 +42,11 @@ export default function ResultadoChart({ data }: ResultadoChartProps) {
         />
       ) : (
         <div className="min-h-[260px] w-full flex-1">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer
+            width="100%"
+            height="100%"
+            initialDimension={{ width: 320, height: 240 }}
+          >
             <ComposedChart data={data} margin={{ top: 10, right: 10, left: -8, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
               <XAxis
@@ -65,13 +69,17 @@ export default function ResultadoChart({ data }: ResultadoChartProps) {
                 iconSize={8}
               />
               <Bar
+                animationDuration={480}
+                animationBegin={0}
                 dataKey="custo"
                 name="Custos"
-                fill="var(--brand, #1e6b6b)"
+                fill="#df5965"
                 radius={[6, 6, 0, 0]}
                 maxBarSize={42}
               />
               <Bar
+                animationDuration={480}
+                animationBegin={0}
                 dataKey="receita"
                 name="Receitas"
                 fill="#10b981"
@@ -79,6 +87,8 @@ export default function ResultadoChart({ data }: ResultadoChartProps) {
                 maxBarSize={42}
               />
               <Line
+                animationDuration={480}
+                animationBegin={0}
                 dataKey="resultado"
                 name="Resultado"
                 type="monotone"

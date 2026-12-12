@@ -4,17 +4,11 @@ import { forwardRef, useState } from 'react';
 import type { Tank, TankPhase } from '@/lib/types';
 import { PHASE_LABELS } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import PhaseBadge from './PhaseBadge';
 import PhaseChangeMenu from './PhaseChangeMenu';
-import { Droplets, Ruler, Fish, Scale } from 'lucide-react';
+import { Ellipsis, Fish, Scale, ArrowUpRight } from 'lucide-react';
 import TankDeleteButton from './TankDeleteButton';
 import { useStore } from '@/lib/store';
-import {
-  getPhaseBorderColor,
-  getPhaseGlowColor,
-  getPhaseSelectedBg,
-  getPhaseTopAccent,
-} from '@/lib/phase-utils';
+
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 
 interface TankCardProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -53,7 +47,7 @@ const TankCard = forwardRef<HTMLDivElement, TankCardProps>(function TankCard(
 
     if (newPhase === 'vazio' && hasLote) {
       const ok = window.confirm(
-        'Mudar para Vazio removerá os dados do lote atual. Deseja continuar?'
+        'Mudar para Vazio encerrará o lote e registrará a saída de todo o saldo restante. Deseja continuar?'
       );
       if (!ok) return;
     } else if (hasLote) {
@@ -68,103 +62,81 @@ const TankCard = forwardRef<HTMLDivElement, TankCardProps>(function TankCard(
   };
 
   return (
-    <div
-      ref={ref}
-      data-tank-id={tank.id}
-      className={cn(
-        'group relative w-full cursor-pointer overflow-hidden rounded-2xl border text-left transition-all duration-300',
-        'tank-card-enter',
-        'bg-card/95 backdrop-blur-sm',
-        getPhaseBorderColor(tank.phase),
-        getPhaseGlowColor(tank.phase),
-        'focus-visible:ring-2 focus-visible:ring-ring/50',
-        'hover:shadow-lg hover:-translate-y-1',
-        isSelected && [
-          getPhaseSelectedBg(tank.phase),
-          'ring-2 ring-primary ring-offset-2 shadow-lg shadow-primary/20',
-        ]
-      )}
-      style={{ animationDelay: `${animationDelay}ms` }}
-      {...rest}
-    >
-      {/* Faixa superior colorida */}
+    <div className="relative @container">
       <div
-        className={cn('absolute inset-x-0 top-0 h-1 rounded-t-2xl ', getPhaseTopAccent(tank.phase))}
-      />
-
-      {/* Delete button - only visible on hover */}
-      <TankDeleteButton tankId={tank.id} />
-
-      <div className="p-4 pt-5">
-        {/* Header: ID + Badge */}
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center">
-            <span className="inline-flex items-center justify-center rounded-lg bg-muted/30 text-foreground font-bold text-sm border border-border shadow-sm font-heading px-2.5 py-1">
-              Tanque {tank.id}
-            </span>
-          </div>
-          <div onClick={(e) => e.stopPropagation()}>
-            <Popover open={isPhasePopoverOpen} onOpenChange={setIsPhasePopoverOpen}>
-              <PopoverTrigger
-                render={<button type="button" className="inline-flex cursor-pointer" />}
-              >
-                <PhaseBadge phase={tank.phase} size="sm" editable />
-              </PopoverTrigger>
-              <PopoverContent className="w-48 p-2" side="bottom" sideOffset={6}>
-                <PhaseChangeMenu currentPhase={tank.phase} onSelect={handlePhaseChange} />
-              </PopoverContent>
-            </Popover>
-          </div>
-        </div>
-
-        {/* Info row */}
-        <div className="flex items-center gap-3 mb-3">
-          <div className="flex items-center gap-1.5">
-            <Ruler className="h-3.5 w-3.5 text-muted-foreground" />
-            <span className="text-sm font-medium text-foreground">
-              {tank.area_m2.toLocaleString('pt-BR')}
-              <span className="ml-0.5 text-xs text-muted-foreground">m²</span>
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Droplets className="h-3.5 w-3.5 text-primary/80" />
-            <span className="text-sm font-medium text-foreground">
-              {tank.area_ha}
-              <span className="ml-0.5 text-xs text-muted-foreground">ha</span>
-            </span>
-          </div>
-        </div>
-
-        {/* Lote metrics */}
-        {tank.phase !== 'vazio' && (
-          <div className="space-y-2">
-            {hasLote ? (
-              <>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5 rounded-md border border-primary/30 bg-muted/70 px-2.5 py-1">
-                    <Fish className="h-3.5 w-3.5 text-primary/80" />
-                    <span className="text-sm font-semibold text-foreground">
-                      {(lote.qtd_peixes ?? 0).toLocaleString('pt-BR')}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 rounded-md border border-primary/30 bg-muted/70 px-2.5 py-1">
-                    <Scale className="h-3.5 w-3.5 text-primary/80" />
-                    <span className="text-sm font-semibold text-foreground">
-                      {(lote.peso_total_kg ?? 0).toLocaleString('pt-BR')} kg
-                    </span>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <span className="inline-flex items-center rounded-full border border-muted bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                Sem lote
-              </span>
-            )}
-          </div>
+        role="button"
+        tabIndex={0}
+        aria-label={'Abrir tanque ' + String(tank.id).padStart(2, '0')}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.currentTarget.click();
+          }
+        }}
+        ref={ref}
+        data-tank-id={tank.id}
+        className={cn(
+          'group scroll-mt-32 @max-[265px]:p-3 cursor-pointer rounded-xl bg-card p-4 shadow-[0_1px_3px_#16344912] ring-1 ring-black/4 transition hover:ring-primary/40 hover:shadow-md focus-visible:ring-primary',
+          isSelected && 'ring-primary'
         )}
+        style={{ animationDelay: animationDelay + 'ms' }}
+        {...rest}
+      >
+        <div className="flex items-center gap-3 pr-6">
+          <div className="min-w-0">
+            <h3 className="flex items-baseline gap-2 font-medium text-base">
+              Tanque{' '}
+              <span className="text-[30px] leading-none font-bold tracking-tight text-primary tabular-nums">
+                {String(tank.id).padStart(2, '0')}
+              </span>
+            </h3>
+            <p className="text-[13px] @max-[265px]:text-xs text-muted-foreground mt-0.5">
+              {tank.area_m2.toLocaleString('pt-BR')} m²{' '}
+              <span className="@max-[230px]:hidden">
+                <span className="mx-1">·</span>{' '}
+                {tank.area_ha.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} ha
+              </span>
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-x-4 @min-[320px]:gap-x-6 @max-[280px]:gap-x-2 @max-[280px]:text-xs gap-y-1 flex-wrap border-t border-muted mt-3.5 pt-3 text-sm font-semibold">
+          {lote ? (
+            <>
+              <span className="inline-flex gap-1.5 items-center">
+                <Fish size={17} className="text-primary" />
+                {lote.qtd_peixes.toLocaleString('pt-BR')}{' '}
+                <span className="font-normal text-muted-foreground">peixes</span>
+              </span>
+              <span className="inline-flex gap-1.5 items-center">
+                <Scale size={16} className="text-primary" />
+                {lote.peso_total_kg.toLocaleString('pt-BR')}{' '}
+                <span className="font-normal text-muted-foreground">kg</span>
+              </span>
+            </>
+          ) : (
+            <span className="font-normal text-muted-foreground">Sem lote</span>
+          )}
+          <ArrowUpRight
+            size={16}
+            className="ml-auto @max-[280px]:hidden text-slate-400 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary"
+          />
+        </div>
       </div>
+      <Popover open={isPhasePopoverOpen} onOpenChange={setIsPhasePopoverOpen}>
+        <PopoverTrigger
+          aria-label={'Ações do tanque ' + tank.id}
+          className="absolute right-2.5 top-2.5 @max-[265px]:right-1 flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
+        >
+          <Ellipsis size={20} />
+        </PopoverTrigger>
+        <PopoverContent className="w-48 p-2">
+          <PhaseChangeMenu currentPhase={tank.phase} onSelect={handlePhaseChange} />
+          <div className="mt-1 pt-1 border-t">
+            <TankDeleteButton tankId={tank.id} />
+          </div>
+        </PopoverContent>
+      </Popover>
     </div>
   );
 });
-
 export default TankCard;

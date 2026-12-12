@@ -17,3 +17,6 @@ export function formatBRLCompact(value: number) {
     return `R$ ${(value / 1_000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil`;
   return formatBRL(value);
 }
+
+export const formatMoney = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+  .format;

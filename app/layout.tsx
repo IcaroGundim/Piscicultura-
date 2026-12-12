@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import { PageMotion } from '@/components/ui/navigation-motion';
 import TopNav from '@/components/TopNav';
 import { ReactGrabPlugin } from '@/components/ReactGrabPlugin';
 import { PhaseColorSync } from '@/components/PhaseColorSync';
@@ -24,7 +25,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <PhaseColorSync />
           <div className="flex flex-col min-h-screen">
             <TopNav />
-            <main className="flex-1 min-w-0 bg-background">{children}</main>
+            <main className="flex-1 min-w-0 bg-background overflow-x-clip">
+              <PageMotion>{children}</PageMotion>
+            </main>
           </div>
         </StoreProvider>
       </body>

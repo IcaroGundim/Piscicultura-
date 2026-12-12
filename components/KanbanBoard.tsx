@@ -1,119 +1,190 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useRef } from 'react';
+import { flushSync } from 'react-dom';
+import { ArrowLeft, ArrowRight, LayoutGrid } from 'lucide-react';
+import TankDetailPanel from './TankDetailPanel';
 import { useStore } from '@/lib/store';
-import type { TankPhase } from '@/lib/types';
-import { PHASE_LABELS } from '@/lib/types';
-import { cn } from '@/lib/utils';
+import { PHASE_LABELS, type TankPhase } from '@/lib/types';
 import KanbanColumn from './KanbanColumn';
-import { Fish, FishSymbol, TrendingUp, CircleOff } from 'lucide-react';
 
 const phases: TankPhase[] = ['bercario', 'recria', 'engorda', 'vazio'];
-const phaseIcons: Record<TankPhase, typeof Fish> = {
-  bercario: FishSymbol,
-  recria: Fish,
-  engorda: TrendingUp,
-  vazio: CircleOff,
-};
-
-interface KanbanBoardProps {
-  showVazio?: boolean;
+function normalize(value: string) {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
 }
 
-export default function KanbanBoard({ showVazio = false }: KanbanBoardProps) {
+export default function KanbanBoard({
+  selected,
+  setSelected,
+  query,
+  onCreated,
+}: {
+  selected: number | null;
+  setSelected: (id: number | null) => void;
+  query: string;
+  onCreated: () => void;
+}) {
   const tanks = useStore((s) => s.activeTanks);
-  // Estado de seleção independente por board: desktop e mobile ficam ambos
-  // montados (alternados via CSS), então compartilhar um único id faria o
-  // popover do board oculto abrir em paralelo e fechar tudo no ato.
-  const [selectedDesktopTankId, setSelectedDesktopTankId] = useState<number | null>(null);
-  const [selectedMobileTankId, setSelectedMobileTankId] = useState<number | null>(null);
-  const [mobilePhase, setMobilePhase] = useState<TankPhase>('bercario');
+  const nursery = useStore((s) => s.activeBercarioLotes);
+  const growing = useStore((s) => s.activeRecriaLotes);
+  const finishing = useStore((s) => s.activeEngordaLotes);
+  const previousScroll = useRef(0);
+  const board = useRef<HTMLDivElement>(null);
 
-  const visiblePhases = useMemo(
-    () => (showVazio ? phases : phases.filter((p) => p !== 'vazio')),
-    [showVazio]
+  const search = normalize(query);
+  const matches = tanks.filter(
+    (t) =>
+      normalize(
+        'Tanque ' +
+          String(t.id).padStart(2, '0') +
+          ' ' +
+          PHASE_LABELS[t.phase] +
+          ' ' +
+          (t.subfase ?? '')
+      ).includes(search) || normalize('Tanque ' + t.id).includes(search)
   );
+  const columns = phases
+    .map((phase) => ({ phase, tanks: matches.filter((t) => t.phase === phase) }))
+    .filter((c) => c.tanks.length || (!search && c.phase !== 'vazio'));
 
-  const tanksByPhase = useMemo(() => {
-    const map: Record<TankPhase, typeof tanks> = {
-      bercario: [],
-      recria: [],
-      engorda: [],
-      vazio: [],
-    };
-    for (const tank of tanks) {
-      if (tank.phase && map[tank.phase]) {
-        map[tank.phase].push(tank);
+  const order = columns.flatMap((c) => c.tanks);
+  const index = order.findIndex((t) => t.id === selected);
+  const tank = order[index];
+  function select(id: number | null) {
+    const root = board.current;
+    if (!root) return;
+    const opening = !tank;
+    const closing = id === null;
+    if (opening) previousScroll.current = window.scrollY;
+    const card = (n: number) => root.querySelector<HTMLElement>('[data-tank-id="' + n + '"]');
+    const panel = () => root.querySelector<HTMLElement>('[data-expanded-tank]');
+    const from = tank ? panel() : card(id!);
+    const animate =
+      !!document.startViewTransition &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const change = () => {
+      flushSync(() => setSelected(id));
+      const to = closing ? card(tank.id) : panel();
+      if (!to) return;
+      if (animate && from) to.style.viewTransitionName = 'tank-detail';
+      if (closing) window.scrollTo({ top: previousScroll.current, behavior: 'instant' });
+      const rect = to.getBoundingClientRect();
+      const top = (document.querySelector('header')?.getBoundingClientRect().bottom ?? 72) + 14;
+      if (rect.top < top || rect.bottom > window.innerHeight - 12) {
+        const offset = closing ? (window.innerHeight - rect.height) / 2 : top;
+        window.scrollBy({ top: rect.top - Math.max(top, offset), behavior: 'instant' });
       }
+      to.focus({ preventScroll: true });
+    };
+    if (!animate || !from) {
+      change();
+      return;
     }
-    return map;
-  }, [tanks]);
-
-  const activeMobilePhase = !showVazio && mobilePhase === 'vazio' ? 'bercario' : mobilePhase;
-
-  return (
-    <div className="h-full flex flex-col">
-      {/* Mobile Tabs */}
-      <div className="md:hidden mb-3 shrink-0">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {visiblePhases.map((phase) => {
-            const Icon = phaseIcons[phase];
-            const isActive = activeMobilePhase === phase;
-            return (
-              <button
-                key={phase}
-                onClick={() => setMobilePhase(phase)}
-                className={cn(
-                  'flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-all duration-200 whitespace-nowrap',
-                  isActive
-                    ? 'border-primary/20 bg-primary/10 text-primary shadow-sm'
-                    : 'border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted'
-                )}
-                aria-pressed={isActive}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {PHASE_LABELS[phase]}
-                <span
-                  className={cn(
-                    'rounded px-1.5 py-0.5 text-[10px] font-bold',
-                    isActive
-                      ? 'bg-primary/10 text-primary'
-                      : 'bg-muted text-muted-foreground'
-                  )}
-                >
-                  {tanksByPhase[phase].length}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Board */}
-      <div className="flex-1 min-h-0">
-        {/* Desktop/Tablet: all columns */}
-        <div className="hidden md:grid md:grid-cols-2 lg:flex lg:flex-row h-full gap-4 overflow-x-auto pb-2">
-          {visiblePhases.map((phase) => (
-            <div key={phase} className="h-full lg:min-w-[260px] lg:flex-1">
-              <KanbanColumn
-                phase={phase}
-                tanks={tanksByPhase[phase]}
-                selectedTankId={selectedDesktopTankId}
-                onSelectTank={setSelectedDesktopTankId}
-              />
-            </div>
-          ))}
-        </div>
-
-        {/* Mobile: single column */}
-        <div className="md:hidden h-full">
-          <KanbanColumn
-            phase={activeMobilePhase}
-            tanks={tanksByPhase[activeMobilePhase]}
-            selectedTankId={selectedMobileTankId}
-            onSelectTank={setSelectedMobileTankId}
+    from.style.viewTransitionName = 'tank-detail';
+    const transition = document.startViewTransition(change);
+    void transition.finished.finally(() => {
+      const current = closing ? card(tank.id) : panel();
+      current?.style.removeProperty('view-transition-name');
+    });
+  }
+  if (tank)
+    return (
+      <div ref={board} className="mt-5 md:mt-7">
+        <article
+          key={tank.id}
+          tabIndex={-1}
+          data-expanded-tank
+          aria-label={'Detalhes do tanque ' + tank.id}
+          className="rounded-2xl overflow-hidden bg-card shadow-sm border outline-none"
+          onKeyDown={(e) => {
+            if (
+              e.key === 'Escape' &&
+              !e.defaultPrevented &&
+              e.currentTarget.contains(e.target as Node) &&
+              !e.currentTarget.querySelector('[aria-expanded=true]')
+            )
+              select(null);
+          }}
+        >
+          <TankDetailPanel
+            tank={tank}
+            bercarioLote={nursery.find((l) => l.tankId === tank.id)}
+            recriaLote={growing.find((l) => l.tankId === tank.id)}
+            engordaLote={finishing.find((l) => l.tankId === tank.id)}
+            onClose={() => select(null)}
           />
-        </div>
+          <nav
+            aria-label="Navegar entre tanques"
+            className="flex flex-wrap gap-1 px-2 py-3 sm:px-6 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:justify-items-start border-t items-center justify-between text-sm font-medium"
+          >
+            <button
+              disabled={index === 0}
+              className="flex items-center gap-2 rounded-lg py-2 px-2 sm:px-3 hover:bg-muted disabled:opacity-40"
+              onClick={() => select(order[index - 1].id)}
+            >
+              <ArrowLeft size={16} />
+              Anterior
+            </button>
+            <span
+              className="text-muted-foreground text-xs sm:text-sm tabular-nums"
+              aria-live="polite"
+            >
+              {index + 1} de {order.length}
+            </span>
+            <div className="flex items-center gap-2 sm:justify-self-end">
+              <button
+                disabled={index === order.length - 1}
+                onClick={() => select(order[index + 1].id)}
+                className="flex items-center gap-2 rounded-lg py-2 px-2 sm:px-3 hover:bg-muted disabled:opacity-40"
+              >
+                Próximo
+                <ArrowRight size={16} />
+              </button>
+              <button
+                onClick={() => select(null)}
+                aria-label="Todos os tanques"
+                className="flex items-center gap-2 rounded-lg bg-accent text-primary p-2.5 sm:px-4 hover:bg-teal-100"
+              >
+                <LayoutGrid size={16} />
+                <span className="hidden sm:inline">Todos os tanques</span>
+              </button>
+            </div>
+          </nav>
+        </article>
+      </div>
+    );
+  if (!columns.length)
+    return (
+      <p role="status" className="py-16 text-center text-muted-foreground">
+        Nenhum tanque encontrado. Tente outro número ou fase.
+      </p>
+    );
+  return (
+    <div ref={board} className="mt-5 md:mt-7">
+      <nav aria-label="Ir para fase" className="md:hidden flex mb-4 gap-1">
+        {columns.map((c) => (
+          <a
+            className="text-xs flex-1 bg-white border text-center py-2.5 rounded-lg"
+            href={'#' + c.phase}
+            key={c.phase}
+          >
+            {PHASE_LABELS[c.phase]} · {c.tanks.length}
+          </a>
+        ))}
+      </nav>
+      <div
+        className={
+          'grid gap-4 xl:gap-6 ' +
+          (columns.length === 4 ? 'md:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-3')
+        }
+      >
+        {columns.map((c) => (
+          <KanbanColumn onCreated={onCreated} key={c.phase} {...c} onSelectTank={select} />
+        ))}
       </div>
     </div>
   );

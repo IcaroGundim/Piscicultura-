@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -45,16 +45,16 @@ interface MovimentacaoDialogProps {
   tank: Tank;
 }
 
-export default function MovimentacaoDialog({ open, onClose, tank }: MovimentacaoDialogProps) {
+export default function MovimentacaoDialog(props: MovimentacaoDialogProps) {
+  return props.open ? <MovimentacaoForm key={props.tank.id} {...props} /> : null;
+}
+function MovimentacaoForm({ onClose, tank }: MovimentacaoDialogProps) {
   const addMovimentacao = useStore((s) => s.addMovimentacao);
   const transferirPeixes = useStore((s) => s.transferirPeixes);
   const tanks = useStore((s) => s.activeTanks);
   const movimentacoes = useStore((s) => s.activeMovimentacoes);
 
-  const saldoAtual = useMemo(
-    () => saldoDoTanque(tank.id, movimentacoes),
-    [tank.id, movimentacoes]
-  );
+  const saldoAtual = useMemo(() => saldoDoTanque(tank.id, movimentacoes), [tank.id, movimentacoes]);
 
   const destinos = useMemo(() => tanks.filter((t) => t.id !== tank.id), [tanks, tank.id]);
 
@@ -68,21 +68,6 @@ export default function MovimentacaoDialog({ open, onClose, tank }: Movimentacao
   const [destinoTankId, setDestinoTankId] = useState<number | null>(destinos[0]?.id ?? null);
   const [faseDestino, setFaseDestino] = useState<Exclude<TankPhase, 'vazio'>>('recria');
 
-  useEffect(() => {
-    if (!open) return;
-    const n = new Date();
-    setTipo('povoamento');
-    setDirecao('entrada');
-    setQuantidade(0);
-    setMes(n.getMonth() + 1);
-    setAno(n.getFullYear());
-    setDescricao('');
-    setDestinoTankId(destinos[0]?.id ?? null);
-    setFaseDestino('recria');
-  }, [open, destinos]);
-
-  if (!open) return null;
-
   const isTransfer = tipo === 'transferencia';
   const isAjuste = tipo === 'ajuste';
   // Saída quando: ajuste de saída ou transferência (sai da origem).
@@ -92,7 +77,8 @@ export default function MovimentacaoDialog({ open, onClose, tank }: Movimentacao
   const saldoPrevisto = Math.max(0, saldoAtual + delta);
 
   const transferSemDestino = isTransfer && destinoTankId == null;
-  const podeSalvar = qtdValida > 0 && !transferSemDestino;
+  const podeSalvar =
+    qtdValida > 0 && !transferSemDestino && (efDirecao !== 'saida' || qtdValida <= saldoAtual);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -241,7 +227,9 @@ export default function MovimentacaoDialog({ open, onClose, tank }: Movimentacao
                 min={0}
                 step={1}
                 value={quantidade}
-                onChange={(e) => setQuantidade(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                onChange={(e) =>
+                  setQuantidade(Math.max(0, Math.floor(Number(e.target.value) || 0)))
+                }
                 className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm tabular-nums"
               />
             </label>

@@ -13,7 +13,7 @@ import {
 } from 'recharts';
 import { Percent } from 'lucide-react';
 import type { ResumoPonto } from '@/lib/lancamentos';
-import { formatBRL, formatPercent } from '@/lib/format';
+import { formatMoney, formatPercent } from '@/lib/format';
 import EmptyState from '@/components/EmptyState';
 
 interface MargemChartProps {
@@ -47,7 +47,7 @@ export default function MargemChart({ data, legenda }: MargemChartProps) {
   return (
     <div className="flex h-full flex-col rounded-2xl border border-border bg-card/90 p-4 shadow-sm sm:p-5">
       <div className="mb-4">
-        <h3 className="text-sm font-bold text-foreground">Margem líquida</h3>
+        <h3 className="text-lg font-semibold tracking-tight">Margem líquida</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">
           Quanto sobra da receita como resultado {legenda ?? 'no tempo'}. Acima de 0% é lucro.
         </p>
@@ -61,7 +61,11 @@ export default function MargemChart({ data, legenda }: MargemChartProps) {
         />
       ) : (
         <div className="min-h-[240px] w-full flex-1">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer
+            width="100%"
+            height="100%"
+            initialDimension={{ width: 320, height: 240 }}
+          >
             <LineChart data={chartData} margin={{ top: 10, right: 10, left: -8, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
               <XAxis
@@ -80,6 +84,8 @@ export default function MargemChart({ data, legenda }: MargemChartProps) {
               <ReferenceLine y={0} stroke="var(--muted-foreground)" strokeDasharray="4 4" />
               <Tooltip content={<MargemTooltip />} />
               <Line
+                animationDuration={480}
+                animationBegin={0}
                 dataKey="margem"
                 name="Margem"
                 type="monotone"
@@ -119,11 +125,10 @@ function MargemTooltip({ active, payload, label }: MargemTooltipProps) {
         </span>
       </p>
       <p className="text-slate-200">
-        Resultado:{' '}
-        <span className="font-bold text-white">{formatBRL(ponto.resultado)}</span>
+        Resultado: <span className="font-bold text-white">{formatMoney(ponto.resultado)}</span>
       </p>
       <p className="text-slate-200">
-        Receita: <span className="font-bold text-white">{formatBRL(ponto.receita)}</span>
+        Receita: <span className="font-bold text-white">{formatMoney(ponto.receita)}</span>
       </p>
     </div>
   );

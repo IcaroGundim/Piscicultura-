@@ -1,4 +1,4 @@
-import { formatBRL } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
 
 interface TooltipItem {
   name?: string;
@@ -29,7 +29,7 @@ export function ChartTooltip({ active, payload, label }: ChartTooltipProps) {
             />
           )}
           {item.name}:{' '}
-          <span className="font-bold text-white">{formatBRL(Number(item.value) || 0)}</span>
+          <span className="font-bold text-white">{formatMoney(Number(item.value) || 0)}</span>
         </p>
       ))}
     </div>

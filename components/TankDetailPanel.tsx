@@ -5,8 +5,7 @@ import type { Tank, BercarioLote, RecriaLote, EngordaLote, TankPhase } from '@/l
 import { PHASE_LABELS } from '@/lib/types';
 import { useStore } from '@/lib/store';
 import { saldoDoTanque } from '@/lib/movimentacoes';
-import { CORRECOES_ENDPOINT } from '@/lib/correcoesHistory';
-import PhaseBadge from './PhaseBadge';
+
 import PhaseChangeMenu from './PhaseChangeMenu';
 import {
   X,
@@ -21,10 +20,11 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MetricFieldsList } from './MetricFieldsList';
-import { SectionTitle } from './SectionTitle';
+import { ChevronDown, SlidersHorizontal, Wheat } from 'lucide-react';
 import {
   PHASE_FIELDS,
   getLoteValue,
+  getDisplayedMetricValue,
   type EditableMetricField,
   type FieldDef,
   type QuickEditState,
@@ -70,14 +70,14 @@ export default function TankDetailPanel({
 }: TankDetailPanelProps) {
   const now = new Date();
   const [isPhaseTooltipOpen, setIsPhaseTooltipOpen] = useState(false);
-  const [phaseSubfaseDraft, setPhaseSubfaseDraft] = useState(tank.subfase ?? '');
+  const phaseSubfaseDraft = tank.subfase ?? '';
   const [quickEdit, setQuickEdit] = useState<QuickEditState | null>(null);
   const [isAreaEditing, setIsAreaEditing] = useState(false);
   const [areaDraft, setAreaDraft] = useState(tank.area_m2.toString());
   const [inclusaoQtd, setInclusaoQtd] = useState('');
   const [inclusaoMes, setInclusaoMes] = useState(now.getMonth() + 1);
   const [inclusaoAno, setInclusaoAno] = useState(now.getFullYear());
-  const [origemTankId, setOrigemTankId] = useState<number | null>(null);
+  const [requestedOrigin, setOrigemTankId] = useState<number | null>(null);
   const [isEditingSaldo, setIsEditingSaldo] = useState(false);
   const [saldoDraft, setSaldoDraft] = useState('');
   const skipSaldoBlurCommitRef = useRef(false);
@@ -97,12 +97,8 @@ export default function TankDetailPanel({
   const addEngordaLote = useStore((s) => s.addEngordaLote);
   const allTanks = useStore((s) => s.activeTanks);
   const movimentacoes = useStore((s) => s.activeMovimentacoes);
-  const activeLocation = useStore((s) => s.activeLocation);
 
-  const saldoAtual = useMemo(
-    () => saldoDoTanque(tank.id, movimentacoes),
-    [tank.id, movimentacoes]
-  );
+  const saldoAtual = useMemo(() => saldoDoTanque(tank.id, movimentacoes), [tank.id, movimentacoes]);
 
   /** Fase de origem típica no fluxo: berçário → recria → engorda. */
   const origemPhase: Exclude<TankPhase, 'vazio'> | null =
@@ -114,21 +110,19 @@ export default function TankDetailPanel({
     return allTanks.filter((t) => t.phase === origemPhase && t.id !== tank.id);
   }, [allTanks, origemPhase, tank.id]);
 
+  const origemTankId =
+    tanquesOrigem.find((t) => t.id === requestedOrigin)?.id ?? tanquesOrigem[0]?.id ?? null;
+  const pesoOrigem = useStore(
+    (s) =>
+      (tank.phase === 'engorda' ? s.activeRecriaLotes : s.activeBercarioLotes).find(
+        (l) => l.tankId === origemTankId
+      )?.peso_transferencia_kg ?? 0
+  );
+  const premissas = useStore((s) => s.activePremissas);
   const saldoOrigem = useMemo(
     () => (origemTankId != null ? saldoDoTanque(origemTankId, movimentacoes) : null),
     [origemTankId, movimentacoes]
   );
-
-  useEffect(() => {
-    if (!isTransferPhase) {
-      setOrigemTankId(null);
-      return;
-    }
-    setOrigemTankId((prev) => {
-      if (prev != null && tanquesOrigem.some((t) => t.id === prev)) return prev;
-      return tanquesOrigem[0]?.id ?? null;
-    });
-  }, [isTransferPhase, tanquesOrigem, tank.id]);
 
   const lote = useMemo(() => {
     if (tank.phase === 'bercario') return bercarioLote;
@@ -181,7 +175,7 @@ export default function TankDetailPanel({
         racao_dia_sc: 0,
         racao_mes_sc: 0,
         racao_total_sc: 0,
-        periodo_meses: 5,
+        periodo_meses: premissas.periodo_recria || 5,
       });
     } else if (tank.phase === 'engorda' && !engordaLote) {
       addEngordaLote({
@@ -191,14 +185,14 @@ export default function TankDetailPanel({
         peso_entrada_kg: 0,
         peso_ganhar_kg: 0,
         racao_periodo_kg: 0,
-        conversao_alimentar: 2,
-        peso_final_kg_peixe: 2.5,
+        conversao_alimentar: premissas.conversao_alimentar || 2,
+        peso_final_kg_peixe: premissas.peso_final_engorda || 2.5,
         peso_total_kg: 0,
         densidade_kg_m2: 0,
         racao_dia_sc: 0,
         racao_mes_sc: 0,
         racao_total_sc: 0,
-        periodo_meses: 5,
+        periodo_meses: premissas.periodo_engorda || 5,
       });
     }
   };
@@ -220,6 +214,7 @@ export default function TankDetailPanel({
     integer?: boolean;
     scale?: number;
   }) => {
+    skipBlurCommitRef.current = false;
     setQuickEdit({
       fieldKey,
       label,
@@ -250,7 +245,12 @@ export default function TankDetailPanel({
   const handleQuickEditSave = () => {
     if (!quickEdit) return true;
     const parsed = Number(quickEdit.inputValue.replace(',', '.'));
-    if (!Number.isFinite(parsed)) {
+    if (
+      !quickEdit.inputValue.trim() ||
+      !Number.isFinite(parsed) ||
+      parsed < 0 ||
+      (quickEdit.fieldKey === 'periodo_meses' && parsed < 1)
+    ) {
       setQuickEdit(null);
       return false;
     }
@@ -291,36 +291,6 @@ export default function TankDetailPanel({
       handleQuickEditSave();
       return;
     }
-
-    const orderedFields = fields.filter((field) => !field.computed);
-    if (event.key === 'Tab' && orderedFields.length > 0 && quickEdit) {
-      event.preventDefault();
-      skipBlurCommitRef.current = true;
-
-      const saved = handleQuickEditSave();
-      if (!saved) return;
-
-      const currentIdx = orderedFields.findIndex((f) => f.key === quickEdit.fieldKey);
-      if (currentIdx === -1) return;
-
-      const nextIdx = event.shiftKey
-        ? (currentIdx - 1 + orderedFields.length) % orderedFields.length
-        : (currentIdx + 1) % orderedFields.length;
-
-      const next = orderedFields[nextIdx];
-      const rawValue = getLoteValue(lote, next.key);
-      const scale = next.scale ?? 1;
-
-      setQuickEdit({
-        fieldKey: next.key,
-        label: next.label,
-        unit: next.unit,
-        step: next.step ?? '0.001',
-        integer: next.integer,
-        scale: next.scale,
-        inputValue: (rawValue * scale).toString(),
-      });
-    }
   };
 
   const handleInlineBlur = () => {
@@ -332,22 +302,6 @@ export default function TankDetailPanel({
   };
 
   useEffect(() => {
-    setPhaseSubfaseDraft(tank.subfase ?? '');
-  }, [tank.id, tank.subfase]);
-
-  // Ao trocar de tanque, fecha a edição rápida de saldo.
-  useEffect(() => {
-    setIsEditingSaldo(false);
-    setSaldoDraft('');
-  }, [tank.id]);
-
-  useEffect(() => {
-    if (!isAreaEditing) {
-      setAreaDraft(tank.area_m2.toString());
-    }
-  }, [isAreaEditing, tank.area_m2]);
-
-  useEffect(() => {
     if (!isPhaseTooltipOpen) return;
     const id = requestAnimationFrame(() => {
       firstPhaseButtonRef.current?.focus();
@@ -357,6 +311,7 @@ export default function TankDetailPanel({
 
   const openAreaEdit = () => {
     handleQuickEditSave();
+    skipAreaBlurCommitRef.current = false;
     setIsAreaEditing(true);
     setAreaDraft(tank.area_m2.toString());
   };
@@ -397,11 +352,11 @@ export default function TankDetailPanel({
   const applyPhaseChange = (nextPhase: TankPhase) => {
     if (nextPhase === 'vazio' && hasLoteActive) {
       const ok = window.confirm(
-        'Mudar para Vazio removerá os dados do lote atual. Deseja continuar?'
+        'Mudar para Vazio encerrará o lote e registrará a saída de todo o saldo restante. Deseja continuar?'
       );
       if (!ok) return;
     }
-    if (nextPhase !== tank.phase && hasLoteActive) {
+    if (nextPhase !== 'vazio' && nextPhase !== tank.phase && hasLoteActive) {
       const ok = window.confirm(
         `Mudar a fase para ${PHASE_LABELS[nextPhase]} migrará o lote atual. Deseja continuar?`
       );
@@ -409,12 +364,6 @@ export default function TankDetailPanel({
     }
     handleQuickEditSave();
     updateTankPhase(tank.id, nextPhase, phaseSubfaseDraft.trim() || undefined);
-    setIsPhaseTooltipOpen(false);
-  };
-
-  const applySubfaseOnly = () => {
-    handleQuickEditSave();
-    updateTankPhase(tank.id, tank.phase, phaseSubfaseDraft.trim() || undefined);
     setIsPhaseTooltipOpen(false);
   };
 
@@ -441,6 +390,7 @@ export default function TankDetailPanel({
     inclusaoQtdNum > 0 &&
     dataValida &&
     saldoOrigem != null &&
+    pesoOrigem > 0 &&
     saldoOrigem > 0 &&
     inclusaoQtdNum <= saldoOrigem;
   const podeSubmeter = isTransferPhase ? podeTransferir : podePovoar;
@@ -478,11 +428,20 @@ export default function TankDetailPanel({
   // o antes → depois na descrição para o histórico.
   const openSaldoEdit = () => {
     setSaldoDraft(String(saldoAtual));
+    skipSaldoBlurCommitRef.current = false;
     setIsEditingSaldo(true);
   };
 
   const commitSaldoEdit = () => {
+    if (!saldoDraft.trim()) {
+      setIsEditingSaldo(false);
+      return;
+    }
     const novo = Math.max(0, Math.floor(Number(saldoDraft.replace(/\D/g, '')) || 0));
+    if (!Number.isSafeInteger(novo)) {
+      setIsEditingSaldo(false);
+      return;
+    }
     const delta = novo - saldoAtual;
     if (delta !== 0 && tank.phase !== 'vazio') {
       handleQuickEditSave();
@@ -490,7 +449,7 @@ export default function TankDetailPanel({
       const mes = now.getMonth() + 1;
       const descricao = `Correção de saldo: ${saldoAtual.toLocaleString('pt-BR')} → ${novo.toLocaleString('pt-BR')}`;
 
-      // 1) ajuste no estado (altera o saldo do tanque e é autossalvo no blob).
+      // O banco registra o histórico e o ajuste na mesma transação.
       addMovimentacao({
         tankId: tank.id,
         tipo: 'ajuste',
@@ -501,23 +460,6 @@ export default function TankDetailPanel({
         faseTanque: tank.phase,
         descricao,
       });
-
-      // 2) registro append-only na tabela separada do histórico de correções.
-      void fetch(CORRECOES_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          location: activeLocation,
-          tankId: tank.id,
-          direcao: delta > 0 ? 'entrada' : 'saida',
-          quantidade: Math.abs(delta),
-          saldoAntes: saldoAtual,
-          saldoDepois: novo,
-          ano,
-          mes,
-          descricao,
-        }),
-      }).catch((err) => console.error('Falha ao registrar correção no histórico:', err));
     }
     setIsEditingSaldo(false);
   };
@@ -552,10 +494,11 @@ export default function TankDetailPanel({
     const meses = getLoteValue(lote, 'periodo_meses');
     if (quickEdit?.fieldKey === 'periodo_meses') {
       return (
-        <div className="flex shrink-0 items-center gap-1.5 rounded-lg border border-brand/30 bg-brand px-2.5 py-1 text-xs font-semibold text-brand-foreground shadow-sm ring-2 ring-brand/25">
-          <Clock className="h-3.5 w-3.5 text-brand-foreground/80" />
+        <div className="flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-semibold text-foreground shadow-sm ring-2 ring-brand/25">
+          <Clock className="h-3.5 w-3.5 text-primary" />
           <input
             autoFocus
+            onFocus={(e) => e.currentTarget.select()}
             type="number"
             step="1"
             value={quickEdit.inputValue}
@@ -563,16 +506,16 @@ export default function TankDetailPanel({
             onBlur={handleInlineBlur}
             onKeyDown={handleInlineKeyDown}
             aria-label="Período em meses"
-            className="w-10 bg-transparent text-xs font-semibold tabular-nums text-brand-foreground outline-none"
+            className="w-10 bg-transparent text-xs font-semibold tabular-nums text-foreground outline-none"
           />
-          <span className="text-brand-foreground/80">meses</span>
+          <span className="text-primary">meses</span>
         </div>
       );
     }
     return (
       <button
         type="button"
-        className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-brand/30 bg-brand px-2.5 py-1 text-xs font-semibold text-brand-foreground shadow-sm transition-colors hover:bg-brand/90"
+        className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-semibold text-foreground shadow-sm transition-colors hover:bg-accent"
         title="Clique para editar período"
         onClick={() =>
           openQuickEdit({
@@ -585,26 +528,37 @@ export default function TankDetailPanel({
           })
         }
       >
-        <Clock className="h-3.5 w-3.5 text-brand-foreground/80" />
-        {meses} meses
+        <Clock className="h-3.5 w-3.5 text-primary" />
+        {meses} {meses === 1 ? 'mês' : 'meses'}{' '}
+        <Pencil size={12} className="text-muted-foreground" />
       </button>
     );
   };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="@container flex flex-col">
       {/* Header */}
-      <div className="flex items-start justify-between gap-3 border-b border-brand/30 bg-brand px-4 py-3 sm:px-5 sm:py-4">
-        <div className="min-w-0 flex-1">
+      <div className="flex items-start gap-2 p-4 sm:px-7 sm:py-5">
+        <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-6 gap-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
-            <h2 className="min-w-0 text-lg font-bold text-brand-foreground font-heading leading-tight sm:text-xl sm:leading-none">
-              Tanque {tank.id.toString().padStart(2, '0')}
+            <h2 className="text-xl sm:text-2xl font-semibold tracking-tight">
+              Tanque{' '}
+              <span className="text-primary font-bold text-[28px] sm:text-[32px]">
+                {String(tank.id).padStart(2, '0')}
+              </span>
             </h2>
             <Popover open={isPhaseTooltipOpen} onOpenChange={setIsPhaseTooltipOpen}>
               <PopoverTrigger
                 render={<button type="button" className="inline-flex cursor-pointer" />}
               >
-                <PhaseBadge phase={tank.phase} size="md" editable />
+                <span className="flex items-center gap-2 rounded-full border py-1.5 px-3 text-sm font-medium hover:bg-muted">
+                  <span
+                    className="size-2 rounded-full"
+                    style={{ background: 'var(--phase-' + tank.phase + ')' }}
+                  />
+                  {PHASE_LABELS[tank.phase]}
+                  <ChevronDown size={14} />
+                </span>
               </PopoverTrigger>
               <PopoverContent
                 className="w-48 max-w-[calc(100vw-2rem)] p-2"
@@ -620,12 +574,13 @@ export default function TankDetailPanel({
               </PopoverContent>
             </Popover>
           </div>
-          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-brand-foreground sm:text-sm">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground sm:text-sm">
             {isAreaEditing ? (
-              <span className="flex min-w-0 items-center gap-1.5 rounded-md bg-brand-foreground/10 px-2 py-1 ring-1 ring-brand-foreground/25">
-                <Droplets className="w-3.5 h-3.5 shrink-0 text-brand-foreground/70" />
+              <span className="flex min-w-0 items-center gap-1.5 rounded-md bg-muted px-2 py-1 ring-1 ring-brand-foreground/25">
+                <Droplets className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
                 <input
                   autoFocus
+                  onFocus={(e) => e.currentTarget.select()}
                   type="number"
                   min="1"
                   step="1"
@@ -634,7 +589,7 @@ export default function TankDetailPanel({
                   onBlur={handleAreaBlur}
                   onKeyDown={handleAreaKeyDown}
                   aria-label="Área do tanque em metros quadrados"
-                  className="w-24 bg-transparent text-xs font-medium text-brand-foreground outline-none sm:text-sm"
+                  className="w-24 bg-transparent text-xs font-medium text-foreground outline-none sm:text-sm"
                 />
                 <span>m²</span>
               </span>
@@ -642,14 +597,16 @@ export default function TankDetailPanel({
               <button
                 type="button"
                 onClick={openAreaEdit}
-                className="flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-brand-foreground/10 hover:text-brand-foreground"
+                className="flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-muted hover:text-foreground"
                 title="Clique para editar a área do tanque"
               >
-                <Droplets className="w-3.5 h-3.5 shrink-0 text-brand-foreground/70" />
-                {tank.area_m2.toLocaleString('pt-BR')} m² ({tank.area_ha} ha)
+                <Droplets className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
+                {tank.area_m2.toLocaleString('pt-BR')} m² (
+                {tank.area_ha.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} ha)
                 <Pencil className="h-3 w-3 shrink-0 opacity-60" />
               </button>
             )}
+            {renderPeriodoEdit()}
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -660,16 +617,15 @@ export default function TankDetailPanel({
               setIsPhaseTooltipOpen(false);
               onClose();
             }}
-            className="w-10 h-10 flex items-center justify-center rounded-lg text-brand-foreground/70 hover:text-brand-foreground hover:bg-brand-foreground/10 transition-colors sm:h-8 sm:w-8"
-            aria-label="Fechar drawer"
+            className="border w-10 h-10 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors sm:h-8 sm:w-8"
+            aria-label="Fechar detalhes do tanque"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
       </div>
 
-      {/* Scrollable Content */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 custom-scrollbar relative sm:px-5 sm:py-5">
+      <div className="px-4 pb-5 sm:px-7 sm:pb-6">
         {!hasLoteActive && tank.phase !== 'vazio' ? (
           <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-dashed border-border/70 bg-muted/20 px-6 py-10 text-center">
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 ring-1 ring-primary/15">
@@ -701,79 +657,106 @@ export default function TankDetailPanel({
             </p>
           </div>
         ) : (
-          <div className="space-y-5 pb-2 sm:space-y-6">
-            {/* Capacidade & Produção */}
-            <div>
-              <SectionTitle action={renderPeriodoEdit()}>Capacidade &amp; Produção</SectionTitle>
+          <>
+            <div className="grid grid-cols-2 @min-[680px]:grid-cols-4 gap-y-4 rounded-xl bg-[#edf7f6] py-4 sm:py-5 mb-6">
+              <div className="px-3 sm:px-6">
+                <p className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#356266] mb-1">
+                  <Fish size={16} />
+                  Saldo de peixes
+                </p>
+                {isEditingSaldo ? (
+                  <div className="flex items-center gap-1 rounded-lg border border-white bg-white px-2 py-1 shadow-sm ring-2 ring-brand/30">
+                    <input
+                      autoFocus
+                      onFocus={(e) => e.currentTarget.select()}
+                      type="text"
+                      inputMode="numeric"
+                      value={saldoDraft}
+                      onChange={(e) => setSaldoDraft(e.target.value.replace(/\D/g, ''))}
+                      onKeyDown={handleSaldoKeyDown}
+                      onBlur={handleSaldoBlur}
+                      aria-label="Editar saldo total"
+                      className="min-w-0 w-full max-w-20 bg-transparent text-sm font-bold tabular-nums text-brand outline-none"
+                    />
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={commitSaldoEdit}
+                      aria-label="Confirmar novo saldo"
+                      className="rounded p-0.5 text-emerald-600 transition-colors hover:bg-emerald-50"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={cancelSaldoEdit}
+                      aria-label="Cancelar edição"
+                      className="rounded p-0.5 text-slate-400 transition-colors hover:bg-slate-100"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xl sm:text-2xl font-semibold tabular-nums">
+                      {saldoAtual.toLocaleString('pt-BR')}
+                    </span>
 
+                    <button
+                      type="button"
+                      onClick={openSaldoEdit}
+                      aria-label="Corrigir saldo"
+                      title="Corrigir saldo"
+                      className="ml-0.5 rounded p-0.5 text-brand/60 transition-colors hover:bg-brand/10 hover:text-brand"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+              {capacityFields
+                .filter((f) => f.computed)
+                .map(({ icon: Icon, ...field }) => (
+                  <div
+                    key={field.key}
+                    className="px-3 sm:px-6 even:border-l @min-[680px]:border-l border-[#cde4e2]"
+                  >
+                    <p className="flex items-center gap-2 text-xs sm:text-sm text-[#356266] font-medium mb-1">
+                      <Icon size={16} />
+                      {field.key === 'peso_total_kg'
+                        ? 'Biomassa total'
+                        : field.key === 'peso_ganhar_kg'
+                          ? 'Peso a ganhar'
+                          : field.label}
+                    </p>
+                    <p className="text-xl sm:text-2xl font-semibold tabular-nums">
+                      {getDisplayedMetricValue(tank.phase, lote, {
+                        ...field,
+                        icon: Icon,
+                      }).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}{' '}
+                      <span className="text-sm font-normal text-muted-foreground">
+                        {field.unit}
+                      </span>
+                    </p>
+                  </div>
+                ))}
+            </div>
+            <div className="grid gap-6 @min-[700px]:grid-cols-2 @min-[1100px]:grid-cols-[1.2fr_1fr_1fr]">
               <form
                 onSubmit={handleMovimentarPeixes}
-                className="mb-3 overflow-hidden rounded-xl border border-brand/30 bg-card shadow-sm"
+                className="@container min-w-0 @min-[700px]:col-span-2 @min-[1100px]:col-span-1"
               >
-                <div className="flex items-center justify-between gap-3 border-b border-brand/30 bg-brand px-3 py-2.5 sm:px-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-brand-foreground">
-                    {movimentoLabel}
-                  </p>
-                  {isEditingSaldo ? (
-                    <div className="flex items-center gap-1 rounded-lg border border-white bg-white px-2 py-1 shadow-sm ring-2 ring-brand/30">
-                      <Fish className="h-3.5 w-3.5 shrink-0 text-brand" />
-                      <input
-                        autoFocus
-                        type="text"
-                        inputMode="numeric"
-                        value={saldoDraft}
-                        onChange={(e) => setSaldoDraft(e.target.value.replace(/\D/g, ''))}
-                        onKeyDown={handleSaldoKeyDown}
-                        onBlur={handleSaldoBlur}
-                        aria-label="Editar saldo total"
-                        className="w-20 bg-transparent text-sm font-bold tabular-nums text-brand outline-none"
-                      />
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={commitSaldoEdit}
-                        aria-label="Confirmar novo saldo"
-                        className="rounded p-0.5 text-emerald-600 transition-colors hover:bg-emerald-50"
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={cancelSaldoEdit}
-                        aria-label="Cancelar edição"
-                        className="rounded p-0.5 text-slate-400 transition-colors hover:bg-slate-100"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-1.5 rounded-lg border border-white/80 bg-white px-2.5 py-1 shadow-sm">
-                      <Fish className="h-3.5 w-3.5 text-brand" />
-                      <span className="text-sm font-bold tabular-nums text-brand">
-                        {saldoAtual.toLocaleString('pt-BR')}
-                      </span>
-                      <span className="text-[10px] font-medium uppercase tracking-wide text-brand/70">
-                        saldo
-                      </span>
-                      <button
-                        type="button"
-                        onClick={openSaldoEdit}
-                        aria-label="Corrigir saldo"
-                        title="Corrigir saldo"
-                        className="ml-0.5 rounded p-0.5 text-brand/60 transition-colors hover:bg-brand/10 hover:text-brand"
-                      >
-                        <Pencil className="h-3 w-3" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-                <div className="space-y-2 bg-card p-3 sm:p-4">
+                <h3 className="flex items-center gap-2.5 font-semibold text-base mb-3">
+                  <ArrowRightLeft className="text-primary" size={18} />
+                  {movimentoLabel}
+                </h3>
+                <div className="space-y-3">
                   {isTransferPhase && (
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="grid grid-cols-2 gap-3">
                       <div className="block">
-                        <span className="text-[11px] font-medium text-muted-foreground">
-                          Tanque de origem ({origemPhase ? PHASE_LABELS[origemPhase] : ''})
+                        <span className="text-xs font-medium text-muted-foreground">
+                          Tanque de origem
                         </span>
                         {tanquesOrigem.length === 0 ? (
                           <p className="mt-1 rounded-md border border-dashed border-border px-2 py-2 text-xs text-muted-foreground">
@@ -785,7 +768,10 @@ export default function TankDetailPanel({
                             value={origemTankId != null ? String(origemTankId) : ''}
                             onValueChange={(v) => setOrigemTankId(Number(v))}
                           >
-                            <SelectTrigger className="mt-1 h-9 w-full focus-visible:border-brand focus-visible:ring-brand/20">
+                            <SelectTrigger
+                              aria-label="Tanque de origem"
+                              className="mt-1 data-[size=default]:h-10 w-full rounded-lg focus-visible:border-brand focus-visible:ring-brand/20"
+                            >
                               <SelectValue>
                                 <span className="truncate text-sm">
                                   {origemTankId != null
@@ -809,10 +795,8 @@ export default function TankDetailPanel({
                         )}
                       </div>
                       {saldoOrigem != null && (
-                        <div className="flex flex-col justify-end rounded-md border border-border bg-muted/30 px-3 py-2">
-                          <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                            Saldo na origem
-                          </span>
+                        <div className="flex flex-col justify-center rounded-lg bg-muted/70 px-3 py-1">
+                          <span className="text-xs text-muted-foreground">Saldo na origem</span>
                           <span className="text-sm font-bold tabular-nums text-foreground">
                             {saldoOrigem.toLocaleString('pt-BR')} un
                           </span>
@@ -821,15 +805,9 @@ export default function TankDetailPanel({
                     </div>
                   )}
 
-                  <div
-                    className={
-                      isTransferPhase
-                        ? 'grid grid-cols-2 gap-2 sm:grid-cols-4'
-                        : 'grid grid-cols-2 gap-2 sm:grid-cols-4'
-                    }
-                  >
-                    <label className="col-span-2 block sm:col-span-1">
-                      <span className="text-[11px] font-medium text-muted-foreground">
+                  <div className="grid grid-cols-2 @min-[365px]:grid-cols-[1fr_1.25fr_0.9fr] gap-2.5">
+                    <label className="col-span-2 block @min-[365px]:col-span-1">
+                      <span className="text-xs font-medium text-muted-foreground">
                         Quantidade (un)
                       </span>
                       <input
@@ -838,23 +816,24 @@ export default function TankDetailPanel({
                         placeholder="0"
                         value={inclusaoQtd}
                         onChange={(e) => setInclusaoQtd(e.target.value.replace(/\D/g, ''))}
-                        className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm tabular-nums outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20"
+                        className="mt-1 h-10 w-full rounded-lg border border-input bg-card px-2 py-1.5 text-sm tabular-nums outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20"
                       />
-                      {isTransferPhase &&
-                        saldoOrigem != null &&
-                        inclusaoQtdNum > saldoOrigem && (
-                          <span className="mt-1 block text-[10px] text-red-600">
-                            Acima do saldo da origem
-                          </span>
-                        )}
+                      {isTransferPhase && saldoOrigem != null && inclusaoQtdNum > saldoOrigem && (
+                        <span className="mt-1 block text-[10px] text-red-600">
+                          Acima do saldo da origem
+                        </span>
+                      )}
                     </label>
                     <div className="block">
-                      <span className="text-[11px] font-medium text-muted-foreground">Mês</span>
+                      <span className="text-xs font-medium text-muted-foreground">Mês</span>
                       <Select
                         value={String(inclusaoMes)}
                         onValueChange={(v) => setInclusaoMes(Number(v))}
                       >
-                        <SelectTrigger className="mt-1 h-9 w-full focus-visible:border-brand focus-visible:ring-brand/20">
+                        <SelectTrigger
+                          aria-label="Mês"
+                          className="mt-1 data-[size=default]:h-10 w-full rounded-lg focus-visible:border-brand focus-visible:ring-brand/20"
+                        >
                           <SelectValue>
                             <span className="truncate text-sm">
                               {MONTH_LABELS[inclusaoMes - 1]}
@@ -871,7 +850,7 @@ export default function TankDetailPanel({
                       </Select>
                     </div>
                     <label className="block">
-                      <span className="text-[11px] font-medium text-muted-foreground">Ano</span>
+                      <span className="text-xs font-medium text-muted-foreground">Ano</span>
                       <input
                         type="number"
                         min={1900}
@@ -881,14 +860,19 @@ export default function TankDetailPanel({
                         onChange={(e) =>
                           setInclusaoAno(Math.floor(Number(e.target.value) || now.getFullYear()))
                         }
-                        className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm tabular-nums outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20"
+                        className="mt-1 h-10 w-full rounded-lg border border-input bg-card px-2 py-1.5 text-sm tabular-nums outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20"
                       />
                     </label>
-                    <div className="col-span-2 flex items-end sm:col-span-1">
+                    {isTransferPhase && origemTankId !== null && pesoOrigem <= 0 && (
+                      <p role="alert" className="col-span-full text-xs text-amber-800">
+                        Defina o peso de transferência no tanque de origem.
+                      </p>
+                    )}
+                    <div className="col-span-full flex items-end mt-1">
                       <Button
                         type="submit"
                         disabled={!podeSubmeter}
-                        className="h-9 w-full rounded-md bg-brand text-sm font-semibold text-brand-foreground shadow-sm hover:bg-brand/90 disabled:opacity-50"
+                        className="h-10 w-full rounded-lg bg-brand text-sm font-semibold text-brand-foreground shadow-sm hover:bg-brand/90 disabled:opacity-50"
                       >
                         {isTransferPhase ? (
                           <>
@@ -905,43 +889,48 @@ export default function TankDetailPanel({
                     </div>
                   </div>
                   {tank.phase === 'engorda' && (
-                    <p className="text-[11px] leading-snug text-muted-foreground">
-                      O saldo da engorda reduz com a <span className="font-medium text-foreground/80">venda de peixe</span> em Custos (abate vinculado ao tanque).
+                    <p className="text-xs leading-snug text-muted-foreground">
+                      O saldo da engorda reduz com a{' '}
+                      <span className="font-medium text-foreground/80">venda de peixe</span> em
+                      Custos (abate vinculado ao tanque).
                     </p>
                   )}
                 </div>
               </form>
-
-              <MetricFieldsList
-                fields={capacityFields}
-                phase={tank.phase}
-                lote={lote}
-                quickEdit={quickEdit}
-                onEditField={handleEditField}
-                onEditChange={updateQuickEditInputValue}
-                onEditBlur={handleInlineBlur}
-                onEditKeyDown={handleInlineKeyDown}
-                editableTitle="Parâmetros do lote"
-                computedTitle="Capacidade calculada"
-              />
+              <section className="@min-[1100px]:border-l @min-[1100px]:pl-6 min-w-0">
+                <h3 className="flex items-center gap-2.5 font-semibold text-base mb-2">
+                  <SlidersHorizontal className="text-primary" size={18} />
+                  Parâmetros do lote
+                </h3>
+                <MetricFieldsList
+                  fields={capacityFields.filter((f) => !f.computed)}
+                  phase={tank.phase}
+                  lote={lote}
+                  quickEdit={quickEdit}
+                  onEditField={handleEditField}
+                  onEditChange={updateQuickEditInputValue}
+                  onEditBlur={handleInlineBlur}
+                  onEditKeyDown={handleInlineKeyDown}
+                />
+              </section>
+              <section className="@min-[700px]:border-l @min-[700px]:pl-6 min-w-0">
+                <h3 className="flex items-center gap-2.5 font-semibold text-base mb-2">
+                  <Wheat className="text-primary" size={18} />
+                  Consumo de ração
+                </h3>
+                <MetricFieldsList
+                  fields={feedingFields}
+                  phase={tank.phase}
+                  lote={lote}
+                  quickEdit={quickEdit}
+                  onEditField={handleEditField}
+                  onEditChange={updateQuickEditInputValue}
+                  onEditBlur={handleInlineBlur}
+                  onEditKeyDown={handleInlineKeyDown}
+                />
+              </section>
             </div>
-
-            {/* Manejo Alimentar */}
-            <div>
-              <SectionTitle>Manejo Alimentar</SectionTitle>
-              <MetricFieldsList
-                fields={feedingFields}
-                phase={tank.phase}
-                lote={lote}
-                quickEdit={quickEdit}
-                onEditField={handleEditField}
-                onEditChange={updateQuickEditInputValue}
-                onEditBlur={handleInlineBlur}
-                onEditKeyDown={handleInlineKeyDown}
-                editableTitle="Consumo de ração"
-              />
-            </div>
-          </div>
+          </>
         )}
       </div>
     </div>

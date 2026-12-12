@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { useState } from 'react';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { formatBRL } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
 import {
   CATEGORIA_LANCAMENTO_LABELS,
   PHASE_LABELS,
@@ -13,6 +13,7 @@ import {
 } from '@/lib/types';
 import { CATEGORIA_UNIDADES, CATEGORIAS_CUSTO, CATEGORIAS_RECEITA } from '@/lib/lancamentos';
 import { useStore, type VendaVinculo } from '@/lib/store';
+import { parseAmount as parseNum } from '@/lib/lancamentos';
 import { saldoDoTanque } from '@/lib/movimentacoes';
 import {
   Select,
@@ -37,33 +38,6 @@ const MONTH_LABELS = [
   'Dezembro',
 ];
 
-/**
- * Converte o texto digitado num número não-negativo, aceitando vírgula como
- * separador decimal (padrão pt-BR). Texto vazio/ inválido vira 0 — mas o estado
- * do input continua sendo a string crua, então o usuário pode apagar o "0" e
- * digitar livremente (inclusive valores decimais e intermediários como "1,").
- */
-function parseNum(value: string): number {
-  const n = Number(value.replace(',', '.'));
-  return Number.isFinite(n) && n > 0 ? n : 0;
-}
-
-/**
- * Mantém apenas caracteres válidos de um número: dígitos e um único separador
- * decimal (vírgula ou ponto). Descarta letras, símbolos e separadores extras —
- * assim os campos só aceitam valores.
- */
-function sanitizeNumeric(value: string): string {
-  let cleaned = value.replace(/[^\d.,]/g, '');
-  const firstSep = cleaned.search(/[.,]/);
-  if (firstSep !== -1) {
-    const intPart = cleaned.slice(0, firstSep);
-    const decPart = cleaned.slice(firstSep + 1).replace(/[.,]/g, '');
-    cleaned = intPart + cleaned[firstSep] + decPart;
-  }
-  return cleaned;
-}
-
 /** Mantém apenas dígitos (quantidade inteira de peixes). */
 function sanitizeInteger(value: string): string {
   return value.replace(/\D/g, '');
@@ -73,14 +47,23 @@ interface LancamentoDialogProps {
   open: boolean;
   onClose: () => void;
   initial?: Lancamento | null;
+  mesPadrao: number;
+  anoPadrao: number;
+  filtro: CategoriaLancamento | 'todas';
   tipo?: TipoLancamento;
   onSave: (input: Omit<Lancamento, 'id'>, vinculo?: VendaVinculo) => void;
 }
 
-export default function LancamentoDialog({
+export default function LancamentoDialog(props: LancamentoDialogProps) {
+  return props.open ? <LancamentoForm {...props} /> : null;
+}
+function LancamentoForm({
   open,
   onClose,
   initial,
+  mesPadrao,
+  anoPadrao,
+  filtro,
   tipo = 'custo',
   onSave,
 }: LancamentoDialogProps) {
@@ -88,48 +71,26 @@ export default function LancamentoDialog({
   const categoriasDisponiveis: CategoriaLancamento[] =
     effectiveTipo === 'receita' ? [...CATEGORIAS_RECEITA] : [...CATEGORIAS_CUSTO];
   const categoriaPadrao: CategoriaLancamento =
-    effectiveTipo === 'receita' ? 'venda_peixe' : 'racao';
+    filtro !== 'todas' ? filtro : effectiveTipo === 'receita' ? 'venda_peixe' : 'racao';
 
   const tanks = useStore((s) => s.activeTanks);
   const movimentacoes = useStore((s) => s.activeMovimentacoes);
 
-  const now = new Date();
-  const [mes, setMes] = useState<number>(now.getMonth() + 1);
-  const [ano, setAno] = useState<number>(now.getFullYear());
-  const [categoria, setCategoria] = useState<CategoriaLancamento>(categoriaPadrao);
-  // Inputs numéricos são guardados como string (texto cru) para permitir edição
-  // livre — apagar o zero, digitar vírgula, valores intermediários. A conversão
-  // para número acontece em `parseNum` no momento do cálculo/salvamento.
-  const [quantidade, setQuantidade] = useState<string>('');
-  const [precoUnitario, setPrecoUnitario] = useState<string>('');
-  const [descricao, setDescricao] = useState<string>('');
+  const linked = initial ? movimentacoes.find((m) => m.lancamentoId === initial.id) : undefined;
+  const [mes, setMes] = useState(initial?.mes ?? (mesPadrao || new Date().getMonth() + 1));
+  const [ano, setAno] = useState(initial?.ano ?? anoPadrao);
+  const [categoria, setCategoria] = useState<CategoriaLancamento>(
+    initial?.categoria ?? categoriaPadrao
+  );
+  const [quantidade, setQuantidade] = useState(
+    initial ? String(initial.quantidade).replace('.', ',') : ''
+  );
+  const [precoUnitario, setPrecoUnitario] = useState(
+    initial ? String(initial.precoUnitario).replace('.', ',') : ''
+  );
+  const [descricao, setDescricao] = useState(initial?.descricao ?? '');
   const [tankOrigemId, setTankOrigemId] = useState<number | null>(null);
-  const [qtdPeixes, setQtdPeixes] = useState<string>('');
-
-  useEffect(() => {
-    if (!open) return;
-    if (initial) {
-      setMes(initial.mes);
-      setAno(initial.ano);
-      setCategoria(initial.categoria);
-      setQuantidade(initial.quantidade ? String(initial.quantidade) : '');
-      setPrecoUnitario(initial.precoUnitario ? String(initial.precoUnitario) : '');
-      setDescricao(initial.descricao ?? '');
-    } else {
-      const n = new Date();
-      setMes(n.getMonth() + 1);
-      setAno(n.getFullYear());
-      setCategoria(categoriaPadrao);
-      setQuantidade('');
-      setPrecoUnitario('');
-      setDescricao('');
-    }
-    setTankOrigemId(null);
-    setQtdPeixes('');
-  }, [open, initial, categoriaPadrao]);
-
-  if (!open) return null;
-
+  const [qtdPeixes, setQtdPeixes] = useState('');
   const quantidadeNum = parseNum(quantidade);
   const precoUnitarioNum = parseNum(precoUnitario);
   const qtdPeixesNum = Math.max(0, Math.floor(parseNum(qtdPeixes)));
@@ -140,11 +101,13 @@ export default function LancamentoDialog({
   const podeVincularTanque = isReceita && categoria === 'venda_peixe' && !initial;
 
   // Saldo do tanque de origem em nº de peixes (livro de movimentações).
-  const saldoOrigem =
-    tankOrigemId != null ? saldoDoTanque(tankOrigemId, movimentacoes) : null;
-  // Quantidade abatida limitada ao saldo unitário do tanque.
-  const qtdPeixesAbate =
-    saldoOrigem != null ? Math.min(saldoOrigem, qtdPeixesNum) : qtdPeixesNum;
+  const saldoOrigem = tankOrigemId != null ? saldoDoTanque(tankOrigemId, movimentacoes) : null;
+  const invalido =
+    podeVincularTanque &&
+    tankOrigemId != null &&
+    (qtdPeixesNum <= 0 || qtdPeixesNum > (saldoOrigem ?? 0));
+  const bloqueado =
+    invalido || quantidadeNum <= 0 || precoUnitarioNum <= 0 || !Number.isFinite(total);
   const titulo = initial
     ? isReceita
       ? 'Editar receita'
@@ -155,10 +118,11 @@ export default function LancamentoDialog({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (bloqueado) return;
     const desc = descricao.trim();
     const vinculo: VendaVinculo | undefined =
-      podeVincularTanque && tankOrigemId != null && qtdPeixesAbate > 0
-        ? { tankId: tankOrigemId, qtdPeixes: qtdPeixesAbate }
+      podeVincularTanque && tankOrigemId != null && qtdPeixesNum > 0
+        ? { tankId: tankOrigemId, qtdPeixes: qtdPeixesNum }
         : undefined;
     onSave(
       {
@@ -168,7 +132,7 @@ export default function LancamentoDialog({
         categoria,
         quantidade: quantidadeNum,
         precoUnitario: precoUnitarioNum,
-        ...(desc ? { descricao: desc } : {}),
+        descricao: desc || undefined,
       },
       vinculo
     );
@@ -176,25 +140,14 @@ export default function LancamentoDialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4"
-      onClick={onClose}
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        if (!v) onClose();
+      }}
     >
-      <div
-        className="w-full max-w-md rounded-lg border border-border bg-card p-5 shadow-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-bold text-foreground">{titulo}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
+      <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto bg-card p-5">
+        <DialogTitle className="text-xl font-semibold tracking-tight">{titulo}</DialogTitle>
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <div className="block">
@@ -240,7 +193,11 @@ export default function LancamentoDialog({
 
           <div className="block">
             <span className="text-xs font-semibold text-muted-foreground">Categoria</span>
-            <Select value={categoria} onValueChange={(v) => setCategoria(v as CategoriaLancamento)}>
+            <Select
+              disabled={!!linked}
+              value={categoria}
+              onValueChange={(v) => setCategoria(v as CategoriaLancamento)}
+            >
               <SelectTrigger className="mt-1 h-10 w-full">
                 <SelectValue>
                   <span className="truncate">{CATEGORIA_LANCAMENTO_LABELS[categoria]}</span>
@@ -271,7 +228,7 @@ export default function LancamentoDialog({
                 inputMode="decimal"
                 placeholder="0"
                 value={quantidade}
-                onChange={(e) => setQuantidade(sanitizeNumeric(e.target.value))}
+                onChange={(e) => setQuantidade(e.target.value)}
                 className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm tabular-nums"
               />
             </label>
@@ -284,12 +241,19 @@ export default function LancamentoDialog({
                 inputMode="decimal"
                 placeholder="0"
                 value={precoUnitario}
-                onChange={(e) => setPrecoUnitario(sanitizeNumeric(e.target.value))}
+                onChange={(e) => setPrecoUnitario(e.target.value)}
                 className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm tabular-nums"
               />
             </label>
           </div>
 
+          {linked && (
+            <p className="p-3 bg-accent rounded-lg text-sm">
+              Venda vinculada ao tanque {linked.tankId} ·{' '}
+              {linked.quantidade.toLocaleString('pt-BR')} peixes. Para alterar a categoria ou o
+              abate, exclua e refaça a venda.
+            </p>
+          )}
           {podeVincularTanque && (
             <div className="rounded-md border border-border bg-muted/30 p-3">
               <span className="text-xs font-semibold uppercase tracking-wide text-brand">
@@ -315,11 +279,13 @@ export default function LancamentoDialog({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="nenhum">Nenhum</SelectItem>
-                      {tanks.map((t) => (
-                        <SelectItem key={t.id} value={String(t.id)}>
-                          Tanque {t.id.toString().padStart(2, '0')} · {PHASE_LABELS[t.phase]}
-                        </SelectItem>
-                      ))}
+                      {tanks
+                        .filter((t) => t.phase !== 'vazio')
+                        .map((t) => (
+                          <SelectItem key={t.id} value={String(t.id)}>
+                            Tanque {t.id.toString().padStart(2, '0')} · {PHASE_LABELS[t.phase]}
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                   </Select>
                 </div>
@@ -341,12 +307,17 @@ export default function LancamentoDialog({
               {saldoOrigem != null && (
                 <p className="mt-2 text-[11px] tabular-nums text-muted-foreground">
                   Saldo atual: {saldoOrigem.toLocaleString('pt-BR')} peixes
-                  {qtdPeixesNum > 0 && (
-                    <>
-                      {' '}
-                      → restará{' '}
-                      {Math.max(0, saldoOrigem - qtdPeixesAbate).toLocaleString('pt-BR')}
-                    </>
+                  {invalido ? (
+                    <span role="alert" className="block text-red-700">
+                      Informe uma quantidade positiva dentro do saldo disponível.
+                    </span>
+                  ) : (
+                    qtdPeixesNum > 0 && (
+                      <>
+                        {' '}
+                        → restará {Math.max(0, saldoOrigem - qtdPeixesNum).toLocaleString('pt-BR')}
+                      </>
+                    )
                   )}
                 </p>
               )}
@@ -368,10 +339,10 @@ export default function LancamentoDialog({
             />
           </label>
 
-          <div className="flex items-center justify-between rounded-md bg-muted/40 px-3 py-2">
+          <div className="flex items-center justify-between rounded-md bg-accent px-3 py-2">
             <span className="text-xs font-medium text-brand">Total</span>
             <span className="text-base font-semibold tabular-nums text-foreground">
-              {formatBRL(total)}
+              {formatMoney(total)}
             </span>
           </div>
 
@@ -385,16 +356,17 @@ export default function LancamentoDialog({
             </button>
             <button
               type="submit"
+              disabled={bloqueado}
               className={cn(
                 'rounded-md bg-brand px-3 py-1.5 text-sm font-semibold text-brand-foreground',
-                'hover:bg-brand/90'
+                'hover:bg-brand/90 disabled:opacity-50'
               )}
             >
               Salvar
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

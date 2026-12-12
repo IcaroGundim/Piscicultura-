@@ -1,12 +1,30 @@
 'use client';
+import { TabTrack } from '@/components/ui/navigation-motion';
 
 import { useMemo, useState } from 'react';
-import { FileText, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { formatBRL } from '@/lib/format';
 import {
-  CATEGORIA_CUSTO_LABELS,
-  CATEGORIA_RECEITA_LABELS,
+  FileText,
+  Loader2,
+  Pencil,
+  Plus,
+  Trash2,
+  ReceiptText,
+  ListFilter,
+  Wheat,
+  Wrench,
+  Fish,
+  Fuel,
+  Users,
+  Boxes,
+  Package,
+  ShoppingBag,
+  CalendarDays,
+  Layers,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { formatMoney } from '@/lib/format';
+import {
+  CATEGORIA_LANCAMENTO_LABELS as labels,
   LOCATION_LABELS,
   type CategoriaLancamento,
   type Lancamento,
@@ -17,7 +35,6 @@ import {
   CATEGORIA_UNIDADES,
   CATEGORIAS_CUSTO,
   CATEGORIAS_RECEITA,
-  anosDisponiveis,
   isCusto,
   isReceita,
   totalLancamento,
@@ -25,16 +42,16 @@ import {
   totalPorCategoriaReceita,
 } from '@/lib/lancamentos';
 import { useStore, type VendaVinculo } from '@/lib/store';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+
+import { FilterSelect } from '@/components/ui/select';
 import ConfirmPopover from '@/components/ui/ConfirmPopover';
 import LancamentoDialog from './LancamentoDialog';
 
+const months = Array.from({ length: 12 }, (_, i) =>
+  new Date(2024, i, 1)
+    .toLocaleString('pt-BR', { month: 'long' })
+    .replace(/^./, (c) => c.toUpperCase())
+);
 const MONTH_LABELS_SHORT = [
   'Jan',
   'Fev',
@@ -52,10 +69,15 @@ const MONTH_LABELS_SHORT = [
 
 interface LancamentosPanelProps {
   lancamentos: Lancamento[];
-  onChange: () => void;
+  anoFiltro: number;
+  setAnoFiltro: (year: number) => void;
 }
 
-export default function LancamentosPanel({ lancamentos, onChange }: LancamentosPanelProps) {
+export default function LancamentosPanel({
+  lancamentos,
+  anoFiltro,
+  setAnoFiltro,
+}: LancamentosPanelProps) {
   const addLancamento = useStore((s) => s.addLancamento);
   const updateLancamento = useStore((s) => s.updateLancamento);
   const removeLancamento = useStore((s) => s.removeLancamento);
@@ -64,40 +86,40 @@ export default function LancamentosPanel({ lancamentos, onChange }: LancamentosP
   const [tipoAtivo, setTipoAtivo] = useState<TipoLancamento>('custo');
   const [exporting, setExporting] = useState(false);
 
-  const anos = useMemo(() => {
-    const list = anosDisponiveis(lancamentos);
-    if (list.length === 0) list.push(new Date().getFullYear());
-    return list;
-  }, [lancamentos]);
-
-  const [anoFiltro, setAnoFiltro] = useState<number>(anos[0]);
+  const [mes, setMes] = useState(0);
   const [categoriaFiltro, setCategoriaFiltro] = useState<CategoriaLancamento | 'todas'>('todas');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Lancamento | null>(null);
 
-  if (!anos.includes(anoFiltro)) {
-    setAnoFiltro(anos[0]);
-  }
-
   const categorias: CategoriaLancamento[] =
     tipoAtivo === 'receita' ? [...CATEGORIAS_RECEITA] : [...CATEGORIAS_CUSTO];
-  const labels = tipoAtivo === 'receita' ? CATEGORIA_RECEITA_LABELS : CATEGORIA_CUSTO_LABELS;
+  const icons = {
+    racao: Wheat,
+    ferramentas: Wrench,
+    sal_grosso: Fish,
+    cal: Fuel,
+    mao_obra: Users,
+    outras: Boxes,
+    venda_peixe: Fish,
+    venda_processados: Package,
+    outras_receitas: ShoppingBag,
+  };
 
   const filtrados = useMemo(() => {
     const filtroTipo = tipoAtivo === 'receita' ? isReceita : isCusto;
     return lancamentos
       .filter(filtroTipo)
-      .filter((l) => l.ano === anoFiltro)
+      .filter((l) => l.ano === anoFiltro && (!mes || l.mes === mes))
       .filter((l) => categoriaFiltro === 'todas' || l.categoria === categoriaFiltro)
       .sort((a, b) => b.mes - a.mes || b.id.localeCompare(a.id));
-  }, [lancamentos, anoFiltro, categoriaFiltro, tipoAtivo]);
+  }, [lancamentos, mes, anoFiltro, categoriaFiltro, tipoAtivo]);
 
-  const totaisAno = useMemo(() => {
-    const doAno = lancamentos.filter((l) => l.ano === anoFiltro);
+  const totaisAno: Partial<Record<CategoriaLancamento, number>> = useMemo(() => {
+    const doAno = lancamentos.filter((l) => l.ano === anoFiltro && (!mes || l.mes === mes));
     return tipoAtivo === 'receita'
       ? totalPorCategoriaReceita(doAno)
       : totalPorCategoriaCusto(doAno);
-  }, [lancamentos, anoFiltro, tipoAtivo]);
+  }, [lancamentos, mes, anoFiltro, tipoAtivo]);
 
   const totalAno = Object.values(totaisAno).reduce((s, v) => s + v, 0);
 
@@ -127,12 +149,13 @@ export default function LancamentosPanel({ lancamentos, onChange }: LancamentosP
     } else {
       addLancamento(input, vinculo);
     }
-    onChange();
+    setAnoFiltro(input.ano);
+    if (mes) setMes(input.mes);
+    if (categoriaFiltro !== 'todas') setCategoriaFiltro(input.categoria);
   };
 
   const handleRemove = (id: string) => {
     removeLancamento(id);
-    onChange();
   };
 
   const handleExportPdf = async () => {
@@ -155,270 +178,280 @@ export default function LancamentosPanel({ lancamentos, onChange }: LancamentosP
 
   const isReceitaAtivo = tipoAtivo === 'receita';
   const novoLabel = isReceitaAtivo ? 'Nova receita' : 'Novo lançamento';
-  const resumoTitulo = isReceitaAtivo ? `Receitas ${anoFiltro}` : `Custos ${anoFiltro}`;
+
   const tipoLabel = isReceitaAtivo ? 'receita' : 'lançamento';
-
+  const resultsKey = [tipoAtivo, mes, categoriaFiltro, anoFiltro].join('-');
+  const filtered = categoriaFiltro !== 'todas' || mes !== 0;
   return (
-    <div className="space-y-5">
-      {/* Sub-abas Custos / Receitas */}
-      <div className="inline-flex rounded-lg border border-border bg-muted/40 p-1">
-        <SubTabButton active={tipoAtivo === 'custo'} onClick={() => handleTipoChange('custo')}>
-          Custos
-        </SubTabButton>
-        <SubTabButton active={tipoAtivo === 'receita'} onClick={() => handleTipoChange('receita')}>
-          Receitas
-        </SubTabButton>
-      </div>
-
-      {/* Resumo por categoria */}
-      <div className="rounded-lg border border-border bg-card p-4">
-        <div className="mb-3 flex items-center justify-between flex-wrap gap-2">
-          <h2 className="text-sm font-medium text-brand">{resumoTitulo}</h2>
-          <span
-            className={cn(
-              'text-sm font-medium tabular-nums',
-              isReceitaAtivo ? 'text-emerald-700' : 'text-foreground'
-            )}
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(310px,29%)]">
+      <section className="flex flex-col min-w-0 bg-card rounded-2xl border shadow-xs overflow-hidden">
+        <div className="p-4 sm:p-5 flex items-center gap-3 flex-wrap justify-between">
+          <TabTrack
+            label="Tipo de lançamento"
+            tone="surface"
+            className="flex p-1 bg-muted rounded-lg max-sm:w-full"
           >
-            Total: {formatBRL(totalAno)}
-          </span>
+            {(['custo', 'receita'] as const).map((t) => (
+              <button
+                key={t}
+                aria-pressed={tipoAtivo === t}
+                onClick={() => handleTipoChange(t)}
+                className="flex-1 px-4 rounded-md py-1.5 text-sm font-medium text-muted-foreground hover:text-primary aria-pressed:text-primary aria-pressed:bg-card aria-pressed:shadow-xs"
+              >
+                {t === 'custo' ? 'Custos' : 'Receitas'}
+              </button>
+            ))}
+          </TabTrack>
+          <div className="flex gap-2 max-sm:w-full">
+            <button
+              disabled={!temDadosDoTipo || exporting}
+              onClick={handleExportPdf}
+              title="Exportar PDF de todos os anos"
+              className="flex h-10 gap-2 px-3 items-center border rounded-lg text-sm hover:bg-muted disabled:opacity-50"
+            >
+              {exporting ? <Loader2 className="animate-spin" size={16} /> : <FileText size={16} />}
+              PDF
+            </button>
+            <button
+              onClick={handleNew}
+              className="flex items-center justify-center max-sm:flex-1 h-10 px-4 text-sm font-semibold rounded-lg bg-primary text-white hover:bg-teal-800 gap-2"
+            >
+              <Plus size={16} />
+              {novoLabel}
+            </button>
+          </div>
         </div>
-        <ul
-          className={cn(
-            'grid grid-cols-2 gap-2',
-            isReceitaAtivo ? 'sm:grid-cols-3' : 'sm:grid-cols-3 lg:grid-cols-6'
-          )}
-        >
-          {categorias.map((cat) => (
-            <li key={cat} className="rounded-md border border-border/60 px-3 py-2">
-              <span className="text-[11px] font-medium text-muted-foreground">
-                {labels[cat as keyof typeof labels]}
-              </span>
-              <span className="mt-1 block text-sm font-medium tabular-nums text-foreground">
-                {formatBRL(totaisAno[cat as keyof typeof totaisAno] ?? 0)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
+        <div className="border-b px-4 sm:px-5 pb-4 flex items-center flex-wrap gap-2">
+          <ListFilter size={17} className="text-muted-foreground hidden sm:block" />
 
-      {/* Filtros + ação */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-end gap-3 flex-wrap">
-          <FilterSelect
-            label="Ano"
-            value={anoFiltro}
-            options={anos.map((a) => ({ value: String(a), label: String(a) }))}
-            onChange={(v) => setAnoFiltro(Number(v))}
-          />
-          <FilterSelect
-            label="Categoria"
-            value={categoriaFiltro}
+          <FilterSelect<number>
+            label="Mês"
+            value={mes}
+            onChange={setMes}
+            className="sm:w-44"
             options={[
-              { value: 'todas', label: 'Todas' },
-              ...categorias.map((cat) => ({
-                value: cat,
-                label: labels[cat as keyof typeof labels],
+              {
+                value: 0,
+                label: 'Todos os meses',
+                icon: <CalendarDays className="text-primary" />,
+              },
+              ...MONTH_LABELS_SHORT.map((_, i) => ({
+                value: i + 1,
+                label: months[i],
+                icon: (
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
+                ),
               })),
             ]}
-            onChange={(v) => setCategoriaFiltro(v as CategoriaLancamento | 'todas')}
           />
+          <FilterSelect<CategoriaLancamento | 'todas'>
+            label="Categoria"
+            value={categoriaFiltro}
+            onChange={setCategoriaFiltro}
+            className="sm:min-w-60"
+            options={[
+              {
+                value: 'todas',
+                label: 'Todas as categorias',
+                icon: <Layers className="text-primary" />,
+              },
+              ...categorias.map((c) => {
+                const Icon = icons[c];
+                return { value: c, label: labels[c], icon: <Icon className="text-primary" /> };
+              }),
+            ]}
+          />
+          {filtered && (
+            <button
+              className="text-primary text-xs font-medium hover:underline"
+              onClick={() => {
+                setMes(0);
+                setCategoriaFiltro('todas');
+              }}
+            >
+              Limpar filtros
+            </button>
+          )}
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportPdf}
-            disabled={exporting || !temDadosDoTipo}
-            title={
-              !temDadosDoTipo
-                ? `Nenhum${isReceitaAtivo ? 'a receita' : ' lançamento'} para exportar`
-                : `Exportar ${isReceitaAtivo ? 'receitas' : 'custos'} em PDF (todos os anos)`
-            }
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {exporting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <FileText className="h-4 w-4" />
-            )}
-            Exportar PDF
-          </button>
-          <button
-            type="button"
-            onClick={handleNew}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold text-brand-foreground',
-              isReceitaAtivo ? 'bg-emerald-600 hover:bg-emerald-600/90' : 'bg-brand hover:bg-brand/90'
-            )}
-          >
-            <Plus className="h-4 w-4" />
-            {novoLabel}
-          </button>
-        </div>
-      </div>
-
-      {/* Tabela */}
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
         {filtrados.length === 0 ? (
-          <div className="px-4 py-10 text-center text-sm text-muted-foreground">
-            Nenhum{isReceitaAtivo ? 'a receita' : ' lançamento'}
-            {categoriaFiltro !== 'todas'
-              ? ` de ${labels[categoriaFiltro as keyof typeof labels] ?? ''}`
-              : ''}{' '}
-            em {anoFiltro}.
+          <div
+            key={resultsKey}
+            className="results-in flex-1 grid place-content-center justify-items-center px-5 py-12 text-center"
+          >
+            <div className="rounded-full bg-accent text-primary size-14 mb-4 grid place-items-center">
+              <ReceiptText size={26} />
+            </div>
+            <h2 className="text-base font-semibold">
+              {filtered
+                ? 'Nenhum resultado'
+                : isReceitaAtivo
+                  ? 'Nenhuma receita em ' + anoFiltro
+                  : 'Nenhum custo em ' + anoFiltro}
+            </h2>
+            <p className="text-sm mt-1 text-muted-foreground">
+              {filtered
+                ? 'Altere o mês ou a categoria para ver outros registros.'
+                : isReceitaAtivo
+                  ? 'Registre uma venda para acompanhar as receitas.'
+                  : 'Registre despesas com ração, insumos e mão de obra.'}
+            </p>
           </div>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-muted/40 text-xs text-muted-foreground">
-              <tr>
-                <th className="px-3 py-2 text-left font-medium">Mês</th>
-                <th className="px-3 py-2 text-left font-medium">Categoria</th>
-                <th className="px-3 py-2 text-right font-medium">Qtd</th>
-                <th className="px-3 py-2 text-right font-medium">Preço un.</th>
-                <th className="px-3 py-2 text-right font-medium">Total</th>
-                <th className="px-3 py-2" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60">
-              {filtrados.map((l) => {
-                const catLabel = labels[l.categoria as keyof typeof labels] ?? l.categoria;
-                return (
-                  <tr key={l.id} className="hover:bg-muted/30">
-                    <td className="px-3 py-2 tabular-nums">
-                      {MONTH_LABELS_SHORT[l.mes - 1]}/{l.ano}
-                    </td>
-                    <td className="px-3 py-2">
-                      <span className="text-foreground">{catLabel}</span>
-                      {l.descricao && (
-                        <span className="mt-0.5 block text-[11px] text-muted-foreground">
-                          {l.descricao}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {l.quantidade.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}
-                      <span className="ml-1 text-[10px] text-muted-foreground">
-                        {CATEGORIA_UNIDADES[l.categoria]}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {formatBRL(l.precoUnitario)}
-                    </td>
-                    <td
-                      className={cn(
-                        'px-3 py-2 text-right font-medium tabular-nums',
-                        isReceitaAtivo ? 'text-emerald-700' : 'text-foreground'
-                      )}
+          <div key={resultsKey} className="results-in overflow-x-auto">
+            <table className="w-full text-sm max-md:block">
+              <thead className="max-md:sr-only bg-muted/40 text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-3 text-left font-medium">Mês</th>
+                  <th className="px-3 py-3 text-left font-medium">Categoria</th>
+                  <th className="px-3 py-3 text-right font-medium">Qtd</th>
+                  <th className="px-3 py-3 text-right font-medium">Preço un.</th>
+                  <th className="px-3 py-3 text-right font-medium">Total</th>
+                  <th className="px-3 py-3" />
+                </tr>
+              </thead>
+              <tbody className="max-md:block divide-y divide-border/60">
+                {filtrados.map((l) => {
+                  const catLabel = labels[l.categoria as keyof typeof labels] ?? l.categoria;
+                  return (
+                    <tr
+                      key={l.id}
+                      className="hover:bg-muted/30 max-md:grid max-md:grid-cols-2 max-md:p-4 max-md:items-center max-md:[&>td]:p-1"
                     >
-                      {formatBRL(totalLancamento(l))}
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleEdit(l)}
-                          className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                          title={`Editar ${tipoLabel}`}
-                          aria-label={`Editar ${tipoLabel}`}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <ConfirmPopover
-                          variant="destructive"
-                          title={isReceitaAtivo ? 'Excluir receita?' : 'Excluir lançamento?'}
-                          description={
-                            <>
-                              {catLabel} · {MONTH_LABELS_SHORT[l.mes - 1]}/{l.ano} ·{' '}
-                              {formatBRL(totalLancamento(l))}
-                            </>
-                          }
-                          confirmLabel="Excluir"
-                          onConfirm={() => handleRemove(l.id)}
-                        >
+                      <td className="px-3 py-3 tabular-nums max-md:text-xs max-md:text-muted-foreground">
+                        {MONTH_LABELS_SHORT[l.mes - 1]}/{l.ano}
+                      </td>
+                      <td className="px-3 py-3 max-md:row-start-1 max-md:col-span-2 max-md:font-semibold">
+                        <span className="text-foreground">{catLabel}</span>
+                        {l.descricao && (
+                          <span className="mt-0.5 block max-w-64 break-words text-xs text-muted-foreground">
+                            {l.descricao}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 text-right tabular-nums max-md:col-start-1 max-md:row-start-3 max-md:text-left">
+                        {l.quantidade.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}
+                        <span className="ml-1 text-[10px] text-muted-foreground">
+                          {CATEGORIA_UNIDADES[l.categoria]}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-right tabular-nums">
+                        <span className="md:hidden text-xs text-muted-foreground">Unitário </span>
+                        {formatMoney(l.precoUnitario)}
+                      </td>
+                      <td
+                        className={cn(
+                          'px-3 py-3 text-right font-medium tabular-nums max-md:row-start-2 max-md:col-start-2',
+                          isReceitaAtivo ? 'text-emerald-700' : 'text-foreground'
+                        )}
+                      >
+                        {formatMoney(totalLancamento(l))}
+                      </td>
+                      <td className="px-3 py-3">
+                        <div className="flex items-center justify-end gap-1">
                           <button
                             type="button"
-                            className="rounded-md p-1 text-muted-foreground hover:bg-red-50 hover:text-red-600"
-                            title={`Excluir ${tipoLabel}`}
-                            aria-label={`Excluir ${tipoLabel}`}
+                            onClick={() => handleEdit(l)}
+                            className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                            title={`Editar ${tipoLabel}`}
+                            aria-label={`Editar ${tipoLabel}`}
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Pencil className="h-3.5 w-3.5" />
                           </button>
-                        </ConfirmPopover>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                          <ConfirmPopover
+                            variant="destructive"
+                            title={isReceitaAtivo ? 'Excluir receita?' : 'Excluir lançamento?'}
+                            description={
+                              <>
+                                {catLabel} · {MONTH_LABELS_SHORT[l.mes - 1]}/{l.ano} ·{' '}
+                                {formatMoney(totalLancamento(l))}
+                              </>
+                            }
+                            confirmLabel="Excluir"
+                            onConfirm={() => handleRemove(l.id)}
+                          >
+                            <button
+                              type="button"
+                              className="rounded-md p-2 text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                              title={`Excluir ${tipoLabel}`}
+                              aria-label={`Excluir ${tipoLabel}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </ConfirmPopover>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
-      </div>
-
+        <div className="flex items-center justify-between p-4 sm:px-5 mt-auto bg-muted/40 border-t text-sm">
+          <span className="text-muted-foreground">
+            {filtrados.length} {filtrados.length === 1 ? 'registro' : 'registros'}
+          </span>
+          <span className="font-semibold">
+            {filtered ? 'Subtotal' : 'Total'} ·{' '}
+            {formatMoney(filtrados.reduce((s, l) => s + totalLancamento(l), 0))}
+          </span>
+        </div>
+      </section>
+      <aside className="rounded-2xl border shadow-xs bg-card p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <h2 className="font-semibold tracking-tight text-lg">
+            {isReceitaAtivo ? 'Receitas' : 'Custos'} por categoria
+          </h2>
+          <span className="text-xs text-muted-foreground">
+            {mes ? MONTH_LABELS_SHORT[mes - 1] + ' / ' : ''}
+            {anoFiltro}
+          </span>
+        </div>
+        <div key={tipoAtivo} className="results-in divide-y divide-muted">
+          {categorias.map((cat) => {
+            const Icon = icons[cat],
+              value = totaisAno[cat] ?? 0;
+            return (
+              <button
+                key={cat}
+                onClick={() => setCategoriaFiltro(categoriaFiltro === cat ? 'todas' : cat)}
+                aria-pressed={categoriaFiltro === cat}
+                className="flex w-full text-left items-center gap-3 py-3 px-1 hover:bg-muted aria-pressed:bg-accent"
+              >
+                <span className="grid place-items-center rounded-lg bg-accent text-primary size-9 shrink-0">
+                  <Icon size={17} />
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="flex gap-1 justify-between items-center flex-wrap text-[13px]">
+                    <span>{labels[cat]}</span>
+                    <strong className="font-semibold tabular-nums">{formatMoney(value)}</strong>
+                  </span>
+                  {totalAno > 0 && (
+                    <span className="block h-1 mt-2 bg-muted rounded-full">
+                      <span
+                        className="block h-full bg-primary rounded-full"
+                        style={{ width: (100 * value) / totalAno + '%' }}
+                      />
+                    </span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </aside>
       <LancamentoDialog
         open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
+        anoPadrao={anoFiltro}
+        mesPadrao={mes}
+        filtro={categoriaFiltro}
         initial={editing}
         tipo={tipoAtivo}
+        onClose={() => setDialogOpen(false)}
         onSave={handleSave}
       />
     </div>
-  );
-}
-
-interface FilterOption {
-  value: string;
-  label: string;
-}
-
-interface FilterSelectProps {
-  label: string;
-  value: string | number;
-  options: FilterOption[];
-  onChange: (value: string) => void;
-}
-
-function FilterSelect({ label, value, options, onChange }: FilterSelectProps) {
-  const selected = options.find((o) => o.value === String(value));
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      <Select value={String(value)} onValueChange={(v) => onChange(v ?? '')}>
-        <SelectTrigger className="h-9 w-48 rounded-md border-input bg-background font-medium shadow-none hover:bg-muted/30 focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20">
-          <SelectValue>
-            <span className="truncate">{selected?.label ?? '—'}</span>
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent align="start" alignItemWithTrigger={false} sideOffset={4}>
-          {options.map((opt) => (
-            <SelectItem key={opt.value} value={opt.value}>
-              {opt.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}
-
-interface SubTabButtonProps {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}
-
-function SubTabButton({ active, onClick, children }: SubTabButtonProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'rounded-md px-4 py-1.5 text-sm font-medium transition-colors',
-        active
-          ? 'bg-brand text-brand-foreground shadow-sm'
-          : 'text-muted-foreground hover:text-foreground'
-      )}
-    >
-      {children}
-    </button>
   );
 }

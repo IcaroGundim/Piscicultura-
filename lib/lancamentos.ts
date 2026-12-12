@@ -269,3 +269,13 @@ export function composicaoPorCategoria(
     }))
     .sort((a, b) => b.valor - a.valor);
 }
+
+/** Brazilian thousands and decimal separators, with plain decimal point support. */
+export function parseAmount(input: string) {
+  const text = input.trim().replace(/^R\$\s*/, '');
+  if (!/^(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[,.]\d*)?|[,.]\d+)$/.test(text)) return 0;
+  const grouped =
+    text.includes(',') || (/^\d{1,3}(?:\.\d{3})+$/.test(text) && !text.startsWith('0.'));
+  const number = Number(grouped ? text.replaceAll('.', '').replace(',', '.') : text);
+  return Number.isFinite(number) && number > 0 ? number : 0;
+}

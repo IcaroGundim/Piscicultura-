@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '@/lib/store';
 import { CORRECOES_ENDPOINT, type CorrecaoSaldo } from '@/lib/correcoesHistory';
 import { History, ArrowRight, TrendingUp, TrendingDown } from 'lucide-react';
@@ -26,27 +26,30 @@ export default function AdjustmentsHistory() {
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState(false);
 
-  const carregar = useCallback(async () => {
-    try {
-      const res = await fetch(CORRECOES_ENDPOINT, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { correcoes?: CorrecaoSaldo[] };
-      setCorrecoes(Array.isArray(data.correcoes) ? data.correcoes : []);
-      setErro(false);
-    } catch {
-      setErro(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    carregar();
+    const controller = new AbortController();
+    const carregar = async (signal: AbortSignal) => {
+      try {
+        const res = await fetch(CORRECOES_ENDPOINT, { cache: 'no-store', signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as { correcoes?: CorrecaoSaldo[] };
+        setCorrecoes(Array.isArray(data.correcoes) ? data.correcoes : []);
+        setErro(false);
+      } catch {
+        if (!signal?.aborted) setErro(true);
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    };
+    void carregar(controller.signal);
     // Recarrega ao voltar o foco à aba (correções são feitas em outra tela).
-    const onFocus = () => carregar();
+    const onFocus = () => carregar(controller.signal);
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, [carregar]);
+    return () => {
+      controller.abort();
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
 
   const events = correcoes.filter((c) => c.location === activeLocation);
   const total = events.length;
@@ -55,7 +58,7 @@ export default function AdjustmentsHistory() {
     <div className="flex h-full flex-col rounded-2xl border border-border bg-card/90 p-4 shadow-sm shadow-blue-950/5 backdrop-blur-sm sm:p-5">
       {/* Header */}
       <div className="mb-4 min-w-0">
-        <h3 className="text-sm font-bold text-slate-800">Histórico de correções</h3>
+        <h3 className="text-lg font-semibold tracking-tight">Histórico de correções</h3>
         <p className="mt-0.5 text-xs text-slate-500">
           {loading
             ? 'Carregando…'
@@ -72,8 +75,8 @@ export default function AdjustmentsHistory() {
           <History className="mb-3 h-10 w-10 animate-pulse text-slate-200" />
           <p className="text-sm text-slate-400">Carregando histórico…</p>
         </div>
-      ) : total > 0 ? (
-        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+      ) : !erro && total > 0 ? (
+        <div className="max-h-80 flex-1 overflow-y-auto pr-1">
           <div className="space-y-2">
             {events.map((ev) => {
               const isEntrada = ev.direcao === 'entrada';
@@ -82,15 +85,13 @@ export default function AdjustmentsHistory() {
               return (
                 <div
                   key={ev.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span
                       className={
                         'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ' +
-                        (isEntrada
-                          ? 'bg-emerald-50 text-emerald-600'
-                          : 'bg-rose-50 text-rose-600')
+                        (isEntrada ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600')
                       }
                     >
                       {isEntrada ? (
@@ -138,7 +139,7 @@ export default function AdjustmentsHistory() {
           <p className="text-sm text-slate-500">
             {erro ? 'Erro ao carregar o histórico' : 'Nenhuma correção de saldo ainda'}
           </p>
-          <p className="mt-1 max-w-[260px] text-xs text-slate-400">
+          <p className="mt-1 max-w-[260px] text-xs text-muted-foreground">
             {erro
               ? 'Verifique a conexão com o banco de dados e tente novamente.'
               : 'Ao editar o saldo de um tanque pelo lápis ao lado do total, a alteração aparece aqui.'}

@@ -71,10 +71,7 @@ function resolveFeed(feed: FeedFields, racaoEstimadaKg: number, periodoMeses: nu
   };
 }
 
-export function calculateBercarioLote(
-  lote: BercarioLote,
-  tank?: Tank
-): BercarioLote {
+export function calculateBercarioLote(lote: BercarioLote, tank?: Tank): BercarioLote {
   const qtdPeixes = Math.max(0, finite(lote.qtd_peixes));
   const pesoEntradaKg = Math.max(0, finite(lote.peso_entrada_kg));
   const pesoTotalKg = qtdPeixes * Math.max(0, finite(lote.peso_transferencia_kg));
@@ -97,7 +94,10 @@ export function calculateRecriaLote(
 ): RecriaLote {
   const qtdPeixes = Math.max(0, finite(lote.qtd_peixes));
   const pesoEntradaKg = Math.max(0, finite(lote.peso_entrada_kg));
-  const periodoMeses = finite(lote.periodo_meses, premissas?.periodo_recria ?? DEFAULT_PERIOD_MONTHS);
+  const periodoMeses = finite(
+    lote.periodo_meses,
+    premissas?.periodo_recria ?? DEFAULT_PERIOD_MONTHS
+  );
   const pesoTotalKg = qtdPeixes * Math.max(0, finite(lote.peso_transferencia_kg));
   const pesoGanharKg = Math.max(0, pesoTotalKg - pesoEntradaKg);
 
@@ -119,14 +119,28 @@ export function calculateEngordaLote(
 ): EngordaLote {
   const qtdPeixes = Math.max(0, finite(lote.qtd_peixes));
   const pesoEntradaKg = Math.max(0, finite(lote.peso_entrada_kg));
-  const periodoMeses = finite(lote.periodo_meses, premissas?.periodo_engorda ?? DEFAULT_PERIOD_MONTHS);
-  const pesoFinalKgPeixe = Math.max(0, finite(lote.peso_final_kg_peixe, premissas?.peso_final_engorda ?? 0));
-  const fcaSemente = Math.max(0, finite(lote.conversao_alimentar, premissas?.conversao_alimentar ?? 0));
+  const periodoMeses = finite(
+    lote.periodo_meses,
+    premissas?.periodo_engorda ?? DEFAULT_PERIOD_MONTHS
+  );
+  const pesoFinalKgPeixe = Math.max(
+    0,
+    finite(lote.peso_final_kg_peixe, premissas?.peso_final_engorda ?? 0)
+  );
+  const fcaSemente = Math.max(
+    0,
+    finite(lote.conversao_alimentar) || premissas?.conversao_alimentar || 2
+  );
   const pesoTotalKg = qtdPeixes * pesoFinalKgPeixe;
   const pesoGanharKg = Math.max(0, pesoTotalKg - pesoEntradaKg);
   const feed = resolveFeed(lote, pesoGanharKg * fcaSemente, periodoMeses);
   // FCA passa a ser derivada da racao manual: racao do periodo / peso a ganhar.
-  const conversaoAlimentar = pesoGanharKg > 0 ? feed.racao_periodo_kg / pesoGanharKg : 0;
+  const conversaoAlimentar =
+    pesoGanharKg > 0
+      ? feed.racao_periodo_kg / pesoGanharKg
+      : qtdPeixes === 0 && !hasManualFeed(lote)
+        ? fcaSemente
+        : 0;
 
   return {
     ...lote,

@@ -46,7 +46,9 @@ Abra [http://localhost:3000](http://localhost:3000) no navegador.
 
 ### Variáveis de ambiente
 
-Configure `DATABASE_URL` com a string de conexão do seu banco Neon/Postgres. Sem ela, o app continua funcionando com os dados padrão, mas sem persistência no banco.
+Configure `DATABASE_URL` com a string de conexão do seu banco Neon/Postgres. Sem ela, o app inicia com dados padrão e salva as alterações apenas no armazenamento local do navegador. O modo local não sincroniza com o Neon. Se uma gravação falhar, mantenha a aba aberta para tentar novamente ou baixar o rascunho em JSON. Em conflito de versões, baixe o rascunho antes de recarregar e confira as mudanças manualmente.
+
+Antes de conectar uma nova base, aplique a [migração do Manati](db/README.md). O guia cobre a estrutura relacional, backups e recuperação.
 
 ### Scripts disponíveis
 

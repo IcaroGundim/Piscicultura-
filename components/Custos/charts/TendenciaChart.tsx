@@ -29,7 +29,7 @@ export default function TendenciaChart({ data, legenda }: TendenciaChartProps) {
   return (
     <div className="flex h-full flex-col rounded-2xl border border-border bg-card/90 p-4 shadow-sm sm:p-5">
       <div className="mb-4">
-        <h3 className="text-sm font-bold text-foreground">Tendência</h3>
+        <h3 className="text-lg font-semibold tracking-tight">Tendência</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">Evolução {legenda ?? 'no tempo'}.</p>
       </div>
 
@@ -41,7 +41,11 @@ export default function TendenciaChart({ data, legenda }: TendenciaChartProps) {
         />
       ) : (
         <div className="min-h-[240px] w-full flex-1">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer
+            width="100%"
+            height="100%"
+            initialDimension={{ width: 320, height: 240 }}
+          >
             <LineChart data={data} margin={{ top: 10, right: 10, left: -8, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
               <XAxis
@@ -64,15 +68,19 @@ export default function TendenciaChart({ data, legenda }: TendenciaChartProps) {
                 iconSize={8}
               />
               <Line
+                animationDuration={480}
+                animationBegin={0}
                 dataKey="custo"
                 name="Custos"
                 type="monotone"
-                stroke="var(--brand, #1e6b6b)"
+                stroke="#df5965"
                 strokeWidth={2}
                 dot={false}
                 activeDot={{ r: 4 }}
               />
               <Line
+                animationDuration={480}
+                animationBegin={0}
                 dataKey="receita"
                 name="Receitas"
                 type="monotone"
@@ -82,6 +90,8 @@ export default function TendenciaChart({ data, legenda }: TendenciaChartProps) {
                 activeDot={{ r: 4 }}
               />
               <Line
+                animationDuration={480}
+                animationBegin={0}
                 dataKey="resultado"
                 name="Resultado"
                 type="monotone"

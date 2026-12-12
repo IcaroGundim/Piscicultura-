@@ -2,6 +2,15 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 
+@font-face {
+  font-family: Geist;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/geist.woff2') format('woff2');
+}
+button:enabled {
+  cursor: pointer;
+}
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -51,28 +60,27 @@
 }
 
 :root {
-  /* Light Theme - Create (Luma + Blue inspired) */
-  --background: #f6f8fc;
-  --foreground: #0d1526;
+  --background: #f5f7f9;
+  --foreground: #142c38;
   --card: #ffffff;
   --card-foreground: #111a2c;
   --popover: #ffffff;
   --popover-foreground: #111a2c;
-  --primary: #2563eb;
+  --primary: #087c75;
   --primary-foreground: #ffffff;
-  --secondary: #ecf2ff;
-  --secondary-foreground: #1e3a8a;
-  --muted: #f1f5fb;
-  --muted-foreground: #64748b;
-  --accent: #e8efff;
+  --secondary: #e5f5f2;
+  --secondary-foreground: #115951;
+  --muted: #edf2f5;
+  --muted-foreground: #5c7080;
+  --accent: #e5f5f2;
   --accent-foreground: #1e3a8a;
   --destructive: #ef4444;
-  --border: #d8e2f0;
-  --input: #d3def0;
-  --ring: #3b82f6;
+  --border: #dce4e9;
+  --input: #cedade;
+  --ring: #0c9185;
 
   /* Brand (verde-mar do header) */
-  --brand: #2a707c;
+  --brand: #087c75;
   --brand-foreground: #ffffff;
 
   /* Phase colors (tanques / gráficos) */
@@ -144,18 +152,6 @@
   }
   body {
     @apply bg-background text-foreground;
-    background-image:
-      radial-gradient(
-        1200px 620px at -8% -12%,
-        rgba(37, 99, 235, 0.1) 0%,
-        rgba(37, 99, 235, 0) 62%
-      ),
-      radial-gradient(
-        1000px 560px at 105% 0%,
-        rgba(59, 130, 246, 0.1) 0%,
-        rgba(59, 130, 246, 0) 58%
-      ),
-      linear-gradient(180deg, #f8fafe 0%, #f6f8fc 62%, #f5f7fb 100%);
     min-height: 100vh;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
@@ -217,12 +213,12 @@
 @keyframes pulse-glow {
   0%,
   100% {
-    box-shadow: 0 0 10px rgba(59, 130, 246, 0.1);
+    box-shadow: 0 0 10px rgba(98, 133, 143, 0.1);
   }
   50% {
     box-shadow:
-      0 0 18px rgba(59, 130, 246, 0.22),
-      0 0 32px rgba(59, 130, 246, 0.08);
+      0 0 18px rgba(98, 133, 143, 0.22),
+      0 0 32px rgba(98, 133, 143, 0.08);
   }
 }
 
@@ -247,9 +243,205 @@
   background: #eef3fb;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(59, 130, 246, 0.3);
+  background: rgba(98, 133, 143, 0.3);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(59, 130, 246, 0.5);
+  background: rgba(98, 133, 143, 0.5);
+}
+
+/* Shared element transition between a tank card and the full board. */
+::view-transition-group(tank-detail) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.22, 0.75, 0.23, 1);
+}
+::view-transition-image-pair(tank-detail) {
+  overflow: clip;
+  border-radius: 16px;
+  background: var(--card);
+}
+::view-transition-old(tank-detail),
+::view-transition-new(tank-detail) {
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+  mix-blend-mode: normal;
+}
+::view-transition-old(tank-detail) {
+  animation: tank-out 160ms ease-in both;
+}
+::view-transition-new(tank-detail) {
+  animation: tank-in 260ms 110ms ease-out both;
+}
+@keyframes tank-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes tank-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Shared selection track. The existing button styles are the static fallback. */
+.tab-track {
+  position: relative;
+  isolation: isolate;
+}
+.tab-track > :is(a, button) {
+  position: relative;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tab-track[data-ready]::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto auto 0;
+    pointer-events: none;
+    width: var(--tab-w);
+    height: var(--tab-h);
+    transform: translate3d(var(--tab-x), var(--tab-y), 0);
+    background: var(--card);
+    border-radius: 8px;
+    box-shadow: 0 1px 3px #17394e12;
+    transition:
+      transform 290ms cubic-bezier(0.22, 0.85, 0.24, 1),
+      width 250ms ease-out,
+      height 180ms ease;
+  }
+  .tab-track[data-tone='nav']::before {
+    background: white;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+  .tab-track[data-tone='solid']::before {
+    background: var(--primary);
+  }
+  .tab-track[data-ready] > :is([aria-current='page'], [aria-pressed='true']) {
+    background: transparent;
+    box-shadow: none;
+  }
+  .tab-track > :is(a, button) {
+    transition:
+      color 150ms ease,
+      background-color 160ms ease,
+      scale 150ms ease;
+  }
+  .tab-track[data-tone='solid'] > button {
+    transition:
+      color 100ms ease 55ms,
+      scale 150ms ease;
+  }
+  .tab-track > :is(a, button):active {
+    scale: 0.965;
+  }
+  .tab-track > :is([aria-current='page'], [aria-pressed='true']) > svg {
+    animation: tab-icon 320ms ease-out;
+  }
+  .pending-link {
+    position: absolute;
+    inset: auto 15% 0;
+    height: 2px;
+    border-radius: 2px;
+    background: #92f1de;
+    animation: pending 820ms 120ms ease-in-out infinite alternate both;
+  }
+  .results-in {
+    animation: reveal-results 245ms ease-out backwards;
+  }
+  .metric-strip > div {
+    animation: reveal-results 320ms ease-out backwards;
+  }
+  .metric-strip > div:nth-child(2) {
+    animation-delay: 45ms;
+  }
+  .metric-strip > div:nth-child(3) {
+    animation-delay: 90ms;
+  }
+  .feed-bar {
+    transform-origin: left;
+    animation: fill-feed 620ms 65ms cubic-bezier(0.18, 0.76, 0.24, 1) backwards;
+    transition: width 380ms ease-out;
+  }
+  .biomass-segment {
+    animation: draw-biomass 700ms 50ms cubic-bezier(0.22, 0.75, 0.26, 1) backwards;
+    transition:
+      stroke-dasharray 380ms ease,
+      stroke-dashoffset 380ms ease;
+  }
+  [data-slot='select-trigger'] > svg,
+  [data-slot='popover-trigger'] > .lucide-chevron-down {
+    transition:
+      transform 180ms ease,
+      rotate 180ms ease;
+  }
+  [data-slot='popover-trigger'][aria-expanded='true'] > .lucide-chevron-down {
+    rotate: 180deg;
+  }
+  [data-slot='select-item'][data-selected] > span:last-child {
+    animation: tab-icon 220ms ease-out;
+  }
+  [data-tank-id] {
+    transition:
+      translate 190ms ease,
+      box-shadow 190ms ease;
+  }
+  [data-tank-id]:active {
+    translate: 0 1px;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-tank-id]:hover:not(:active) {
+    translate: 0 -2px;
+  }
+}
+@keyframes reveal-results {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes tab-icon {
+  0% {
+    transform: scale(0.86);
+  }
+  55% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes pending {
+  from {
+    opacity: 0;
+    transform: scaleX(0.2);
+  }
+  to {
+    opacity: 0.9;
+    transform: scaleX(1);
+  }
+}
+@keyframes fill-feed {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes draw-biomass {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
 }

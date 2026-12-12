@@ -45,3 +45,6 @@ next-env.d.ts
 /.swarm
 /SWARM_PLAN.json
 /SWARM_PLAN.md
+
+# Backups locais do banco de dados
+/backups/

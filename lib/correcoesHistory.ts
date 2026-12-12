@@ -57,6 +57,7 @@ export function normalizeCorrecaoInput(raw: unknown): CorrecaoSaldoInput | null 
   if (ano == null || ano < 1900 || ano > 3000) return null;
   if (mes == null || mes < 1 || mes > 12) return null;
 
+  if(saldoDepois-saldoAntes!==(r.direcao==='entrada'?quantidade:-quantidade))return null;
   const descricao =
     typeof r.descricao === 'string' && r.descricao.trim()
       ? r.descricao.trim().slice(0, 200)

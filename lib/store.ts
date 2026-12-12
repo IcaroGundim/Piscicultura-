@@ -5,7 +5,7 @@ import {
   createElement,
   useContext,
   useEffect,
-  useRef,
+  useState,
   type ReactNode,
 } from 'react';
 import { useStore as useZustandStore } from 'zustand';
@@ -28,10 +28,7 @@ import {
   calculateEngordaLote,
   calculateRecriaLote,
 } from './feedingCalculations';
-import {
-  generateMovimentacaoId,
-  saldoDoTanque,
-} from './movimentacoes';
+import { generateMovimentacaoId, saldoDoTanque } from './movimentacoes';
 import {
   buildDerivedState,
   createDefaultProjectState,
@@ -76,12 +73,13 @@ interface AppState {
   setPhaseColor: (phase: TankPhase, color: string) => void;
 
   updatedAt: string | null;
+  retrySave: () => void;
   saveStatus: SaveStatus;
   setUpdatedAt: (iso: string | null) => void;
   setSaveStatus: (status: SaveStatus) => void;
 }
 
-export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'conflict';
 
 /** Dados opcionais para vincular uma venda (Lançamento) a um tanque de origem. */
 export interface VendaVinculo {
@@ -124,7 +122,7 @@ function isDefaultProjectState(snapshot: ProjectStateSnapshot) {
   return JSON.stringify(selectPersistedProjectState(snapshot)) === DEFAULT_PROJECT_STATE_SIGNATURE;
 }
 
-function createProjectStore(initialState: ProjectStateSnapshot): AppStore {
+export function createProjectStore(initialState: ProjectStateSnapshot): AppStore {
   return createStore<AppState>()((set, get) => ({
     activeLocation: initialState.activeLocation,
     locations: initialState.locations,
@@ -133,6 +131,7 @@ function createProjectStore(initialState: ProjectStateSnapshot): AppStore {
     phaseColors: { ...initialState.phaseColors },
 
     updatedAt: null,
+    retrySave: () => {},
     saveStatus: 'idle',
     setUpdatedAt: (iso) => set({ updatedAt: iso }),
     setSaveStatus: (status) => set({ saveStatus: status }),
@@ -187,44 +186,52 @@ function createProjectStore(initialState: ProjectStateSnapshot): AppStore {
             bercarioLotes = [
               ...bercarioLotes,
               {
-                ...calculateBercarioLote({
-                  ...common,
-                  nome: oldBercario?.nome ?? '',
-                  peso_transferencia_kg:
-                    oldBercario?.peso_transferencia_kg ??
-                    oldRecria?.peso_transferencia_kg ??
-                    0.1,
-                }, tank),
+                ...calculateBercarioLote(
+                  {
+                    ...common,
+                    nome: oldBercario?.nome ?? '',
+                    peso_transferencia_kg:
+                      oldBercario?.peso_transferencia_kg ?? oldRecria?.peso_transferencia_kg ?? 0.1,
+                  },
+                  tank
+                ),
               },
             ];
           } else if (newPhase === 'recria') {
             recriaLotes = [
               ...recriaLotes,
-              calculateRecriaLote({
+              calculateRecriaLote(
+                {
                   ...common,
-                peso_transferencia_kg:
-                  oldRecria?.peso_transferencia_kg ??
-                  oldBercario?.peso_transferencia_kg ??
-                  0.7,
-                periodo_meses: oldRecria?.periodo_meses ?? oldEngorda?.periodo_meses ?? 5,
-              }, tank, location.premissas),
+                  peso_transferencia_kg:
+                    oldRecria?.peso_transferencia_kg ?? oldBercario?.peso_transferencia_kg ?? 0.7,
+                  periodo_meses: oldRecria?.periodo_meses ?? oldEngorda?.periodo_meses ?? 5,
+                },
+                tank,
+                location.premissas
+              ),
             ];
           } else if (newPhase === 'engorda') {
             engordaLotes = [
               ...engordaLotes,
-              calculateEngordaLote({
-                ...common,
-                modulo: oldEngorda?.modulo ?? subfase ?? '',
-                conversao_alimentar: oldEngorda?.conversao_alimentar ?? 2,
-                peso_final_kg_peixe: oldEngorda?.peso_final_kg_peixe ?? 2.5,
-                periodo_meses: oldEngorda?.periodo_meses ?? oldRecria?.periodo_meses ?? 5,
-              }, tank, location.premissas),
+              calculateEngordaLote(
+                {
+                  ...common,
+                  modulo: oldEngorda?.modulo ?? subfase ?? '',
+                  conversao_alimentar: oldEngorda?.conversao_alimentar ?? 2,
+                  peso_final_kg_peixe: oldEngorda?.peso_final_kg_peixe ?? 2.5,
+                  periodo_meses: oldEngorda?.periodo_meses ?? oldRecria?.periodo_meses ?? 5,
+                },
+                tank,
+                location.premissas
+              ),
             ];
           }
         }
 
         return updateLocationInState(state, () => ({
           tanks: updatedTanks,
+          ...(newPhase === 'vazio' || tank.phase === 'vazio' ? closeBalance(location, tank) : {}),
           bercarioLotes,
           recriaLotes,
           engordaLotes,
@@ -248,17 +255,19 @@ function createProjectStore(initialState: ProjectStateSnapshot): AppStore {
           };
 
           return {
-            tanks: location.tanks.map((entry) =>
-              entry.id === tankId ? tankWithArea : entry
-            ),
+            tanks: location.tanks.map((entry) => (entry.id === tankId ? tankWithArea : entry)),
             bercarioLotes: location.bercarioLotes.map((entry) =>
               entry.tankId === tankId ? calculateBercarioLote(entry, tankWithArea) : entry
             ),
             recriaLotes: location.recriaLotes.map((entry) =>
-              entry.tankId === tankId ? calculateRecriaLote(entry, tankWithArea, location.premissas) : entry
+              entry.tankId === tankId
+                ? calculateRecriaLote(entry, tankWithArea, location.premissas)
+                : entry
             ),
             engordaLotes: location.engordaLotes.map((entry) =>
-              entry.tankId === tankId ? calculateEngordaLote(entry, tankWithArea, location.premissas) : entry
+              entry.tankId === tankId
+                ? calculateEngordaLote(entry, tankWithArea, location.premissas)
+                : entry
             ),
           };
         })
@@ -318,13 +327,20 @@ function createProjectStore(initialState: ProjectStateSnapshot): AppStore {
     addLancamento: (input, vinculo) =>
       set((state) =>
         updateLocationInState(state, (location) => {
+          if (
+            vinculo &&
+            (input.tipo !== 'receita' ||
+              input.categoria !== 'venda_peixe' ||
+              !Number.isSafeInteger(vinculo.qtdPeixes) ||
+              vinculo.qtdPeixes <= 0 ||
+              !location.tanks.some((t) => t.id === vinculo.tankId && t.phase !== 'vazio') ||
+              vinculo.qtdPeixes > saldoDoTanque(vinculo.tankId, location.movimentacoes))
+          )
+            return {};
           const lancamentoId = generateLancamentoId();
           const custos = {
             ...location.custos,
-            lancamentos: [
-              ...location.custos.lancamentos,
-              { ...input, id: lancamentoId },
-            ],
+            lancamentos: [...location.custos.lancamentos, { ...input, id: lancamentoId }],
           };
 
           // Venda vinculada a um tanque: registra também a saída de peixes.
@@ -354,14 +370,32 @@ function createProjectStore(initialState: ProjectStateSnapshot): AppStore {
 
     updateLancamento: (id, patch) =>
       set((state) =>
-        updateLocationInState(state, (location) => ({
-          custos: {
-            ...location.custos,
-            lancamentos: location.custos.lancamentos.map((l) =>
-              l.id === id ? { ...l, ...patch } : l
+        updateLocationInState(state, (location) => {
+          const old = location.custos.lancamentos.find((l) => l.id === id);
+          if (!old) return {};
+          const next = { ...old, ...patch };
+          const linked = location.movimentacoes.some((m) => m.lancamentoId === id);
+          if (linked && (next.tipo !== 'receita' || next.categoria !== 'venda_peixe')) return {};
+          return {
+            custos: {
+              ...location.custos,
+              lancamentos: location.custos.lancamentos.map((l) => (l.id === id ? next : l)),
+            },
+            // Existing movement IDs are immutable in manati.salvar. Replace in place.
+            movimentacoes: location.movimentacoes.map((m) =>
+              m.lancamentoId === id &&
+              (m.ano !== next.ano || m.mes !== next.mes || m.descricao !== next.descricao)
+                ? {
+                    ...m,
+                    id: generateMovimentacaoId(),
+                    ano: next.ano,
+                    mes: next.mes,
+                    descricao: next.descricao,
+                  }
+                : m
             ),
-          },
-        }))
+          };
+        })
       ),
 
     removeLancamento: (id) =>
@@ -376,7 +410,20 @@ function createProjectStore(initialState: ProjectStateSnapshot): AppStore {
           const linked = location.movimentacoes.filter((m) => m.lancamentoId === id);
           if (linked.length === 0) return { custos };
 
-          const movimentacoes = location.movimentacoes.filter((m) => m.lancamentoId !== id);
+          // Anular uma receita de um ciclo encerrado não repovoa o lote atual.
+          const movimentacoes = location.movimentacoes.flatMap<Movimentacao>((m, index) => {
+            if (m.lancamentoId !== id) return [m];
+            if (!saleFromClosedLot(location, m.tankId, index)) return [];
+            return [
+              {
+                ...m,
+                id: generateMovimentacaoId(),
+                tipo: 'ajuste',
+                lancamentoId: undefined,
+                descricao: 'Estorno de venda de lote encerrado',
+              },
+            ];
+          });
           const tankIds = linked.map((m) => m.tankId);
           return {
             custos,
@@ -389,6 +436,13 @@ function createProjectStore(initialState: ProjectStateSnapshot): AppStore {
     addMovimentacao: (input) =>
       set((state) =>
         updateLocationInState(state, (location) => {
+          if (
+            !Number.isSafeInteger(input.quantidade) ||
+            input.quantidade <= 0 ||
+            (input.direcao === 'saida' &&
+              input.quantidade > saldoDoTanque(input.tankId, location.movimentacoes))
+          )
+            return {};
           const mov: Movimentacao = { ...input, id: generateMovimentacaoId() };
           const tankIds = [input.tankId, ...(input.tankDestino != null ? [input.tankDestino] : [])];
           return applyMovimentacoes(location, [mov], tankIds);
@@ -412,7 +466,15 @@ function createProjectStore(initialState: ProjectStateSnapshot): AppStore {
         })
       ),
 
-    transferirPeixes: ({ origemTankId, destinoTankId, quantidade, faseDestino, ano, mes, descricao }) =>
+    transferirPeixes: ({
+      origemTankId,
+      destinoTankId,
+      quantidade,
+      faseDestino,
+      ano,
+      mes,
+      descricao,
+    }) =>
       set((state) =>
         updateLocationInState(state, (location) => {
           const qtd = Math.max(0, Math.round(quantidade));
@@ -420,10 +482,27 @@ function createProjectStore(initialState: ProjectStateSnapshot): AppStore {
           const destinoTank = location.tanks.find((t) => t.id === destinoTankId);
           if (!destinoTank) return {};
           const saldoOrigem = saldoDoTanque(origemTankId, location.movimentacoes);
-          if (saldoOrigem <= 0) return {};
-          const moveQtd = Math.min(qtd, saldoOrigem);
+          if (qtd > saldoOrigem || !Number.isSafeInteger(qtd)) return {};
+          const moveQtd = qtd;
           const origemTank = location.tanks.find((t) => t.id === origemTankId);
 
+          if (
+            !origemTank ||
+            origemTank.phase === 'vazio' ||
+            (destinoTank.phase !== faseDestino && destinoTank.phase !== 'vazio')
+          )
+            return {};
+          const source = [
+            ...location.bercarioLotes,
+            ...location.recriaLotes,
+            ...location.engordaLotes,
+          ].find((l) => l.tankId === origemTankId);
+          if (!source) return {};
+          const unitWeight =
+            'peso_transferencia_kg' in source
+              ? source.peso_transferencia_kg
+              : source.peso_final_kg_peixe;
+          if (!(unitWeight > 0)) return {};
           // 1) coloca o tanque destino na fase de destino e garante o lote
           const tanks = location.tanks.map((t) =>
             t.id === destinoTankId ? { ...t, phase: faseDestino } : t
@@ -431,6 +510,22 @@ function createProjectStore(initialState: ProjectStateSnapshot): AppStore {
           let working: LocationData = { ...location, tanks };
           working = { ...working, ...ensureLoteForPhase(working, destinoTankId, faseDestino) };
 
+          // Compute the weighted entry mass before recalculating both lots.
+          const addWeight = <
+            T extends { tankId: number; qtd_peixes: number; peso_entrada_kg: number },
+          >(
+            l: T
+          ): T =>
+            l.tankId === destinoTankId
+              ? {
+                  ...l,
+                  qtd_peixes: l.qtd_peixes + qtd,
+                  peso_entrada_kg: l.peso_entrada_kg + unitWeight * qtd,
+                }
+              : l;
+          working.bercarioLotes = working.bercarioLotes.map(addWeight);
+          working.recriaLotes = working.recriaLotes.map(addWeight);
+          working.engordaLotes = working.engordaLotes.map(addWeight);
           // 2) saída na origem + entrada no destino
           const saida: Movimentacao = {
             id: generateMovimentacaoId(),
@@ -469,7 +564,10 @@ function createProjectStore(initialState: ProjectStateSnapshot): AppStore {
         updateLocationInState(state, (location) => ({
           bercarioLotes: [
             ...location.bercarioLotes,
-            calculateBercarioLote(lote, location.tanks.find((tank) => tank.id === lote.tankId)),
+            calculateBercarioLote(
+              lote,
+              location.tanks.find((tank) => tank.id === lote.tankId)
+            ),
           ],
         }))
       ),
@@ -533,6 +631,45 @@ function createProjectStore(initialState: ProjectStateSnapshot): AppStore {
         phaseColors: { ...state.phaseColors, [phase]: color },
       })),
   }));
+}
+
+const CLOSE_LOT = 'Encerramento do lote';
+function saleFromClosedLot(location: LocationData, tankId: number, saleIndex: number) {
+  const tank = location.tanks.find((t) => t.id === tankId);
+  if (!tank || tank.phase === 'vazio') return true;
+  // A venda integral já zerou o estoque: nesse caso não há ajuste de saída.
+  // O próximo povoamento ou recebimento por transferência inicia outro ciclo.
+  let saldo = 0;
+  for (const [i, event] of location.movimentacoes.entries()) {
+    if (event.tankId !== tankId) continue;
+    if (i > saleIndex) {
+      if (event.tipo === 'ajuste' && event.descricao === CLOSE_LOT) return true;
+      if (saldo === 0 && event.direcao === 'entrada' && event.tipo !== 'ajuste') return true;
+    }
+    saldo += event.direcao === 'entrada' ? event.quantidade : -event.quantidade;
+  }
+  return false;
+}
+function closeBalance(location: LocationData, tank: Tank): Partial<LocationData> {
+  const quantidade = saldoDoTanque(tank.id, location.movimentacoes);
+  if (!quantidade) return {};
+  const now = new Date();
+  return {
+    movimentacoes: [
+      ...location.movimentacoes,
+      {
+        id: generateMovimentacaoId(),
+        tankId: tank.id,
+        tipo: 'ajuste',
+        direcao: 'saida',
+        quantidade,
+        ano: now.getFullYear(),
+        mes: now.getMonth() + 1,
+        faseTanque: tank.phase,
+        descricao: CLOSE_LOT,
+      },
+    ],
+  };
 }
 
 function generateLancamentoId(): string {
@@ -601,9 +738,7 @@ function ensureLoteForPhase(
   const bercarioLotes = location.bercarioLotes.filter(
     (l) => l.tankId !== tankId || phase === 'bercario'
   );
-  const recriaLotes = location.recriaLotes.filter(
-    (l) => l.tankId !== tankId || phase === 'recria'
-  );
+  const recriaLotes = location.recriaLotes.filter((l) => l.tankId !== tankId || phase === 'recria');
   const engordaLotes = location.engordaLotes.filter(
     (l) => l.tankId !== tankId || phase === 'engorda'
   );
@@ -629,10 +764,9 @@ function recalcSaldoTanque(location: LocationData, tankId: number): Partial<Loca
   const saldo = saldoDoTanque(tankId, location.movimentacoes);
   const tank = location.tanks.find((t) => t.id === tankId);
 
-  const scaleLote = <T extends { qtd_peixes: number; peso_entrada_kg: number }>(
-    lote: T
-  ): T => {
+  const scaleLote = <T extends { qtd_peixes: number; peso_entrada_kg: number }>(lote: T): T => {
     const prevQtd = Math.max(0, lote.qtd_peixes);
+    if (prevQtd === saldo) return lote;
     const pesoEntradaUn = prevQtd > 0 ? lote.peso_entrada_kg / prevQtd : 0;
     return { ...lote, qtd_peixes: saldo, peso_entrada_kg: pesoEntradaUn * saldo };
   };
@@ -690,12 +824,14 @@ function readLegacyProjectState(): ProjectStateSnapshot | null {
     return null;
   }
 
-  const raw = window.localStorage.getItem('piscicultura-storage');
-  if (!raw) {
-    return null;
-  }
-
   try {
+    const raw =
+      window.localStorage.getItem('manati-local-v1') ??
+      window.localStorage.getItem('piscicultura-storage');
+    if (!raw) {
+      return null;
+    }
+
     const parsed = JSON.parse(raw) as
       | { state?: Partial<ProjectStateSnapshot> }
       | Partial<ProjectStateSnapshot>;
@@ -716,9 +852,7 @@ function useBoundStore<T>(selector: (state: AppState) => T): T {
   return useZustandStore(store, selector);
 }
 
-type PersistResult =
-  | { status: 'ok'; updatedAt: string | null }
-  | { status: 'conflict' };
+type PersistResult = { status: 'ok'; updatedAt: string | null } | { status: 'conflict' };
 
 async function persistProjectState(
   snapshot: ProjectStateSnapshot,
@@ -732,10 +866,19 @@ async function persistProjectState(
     headers['x-expected-updated-at'] = expectedUpdatedAt;
   }
 
+  const json = JSON.stringify(snapshot);
+  headers.Prefer = 'return=minimal';
+  let payload: BodyInit = json;
+  if (json.length > 256_000 && typeof CompressionStream !== 'undefined') {
+    payload = await new Response(
+      new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))
+    ).blob();
+    headers['Content-Encoding'] = 'gzip';
+  }
   const response = await fetch(STATE_ENDPOINT, {
     method: 'POST',
     headers,
-    body: JSON.stringify(snapshot),
+    body: payload,
     keepalive,
   });
 
@@ -747,35 +890,21 @@ async function persistProjectState(
     throw new Error(`Falha ao salvar estado do projeto (${response.status})`);
   }
 
-  try {
-    const body = (await response.json()) as { updatedAt?: string | null };
-    return { status: 'ok', updatedAt: body?.updatedAt ?? null };
-  } catch {
-    return { status: 'ok', updatedAt: null };
-  }
+  const body = (await response.json()) as { updatedAt?: string | null };
+  if (expectedUpdatedAt && !body.updatedAt) throw new Error('Versão não confirmada');
+  return { status: 'ok', updatedAt: body.updatedAt ?? null };
 }
 
 export function StoreProvider({ initialState, children }: StoreProviderProps) {
-  const storeRef = useRef<AppStore | null>(null);
-
-  if (!storeRef.current) {
-    storeRef.current = createProjectStore(initialState);
-    if (initialState.updatedAt) {
-      storeRef.current.getState().setUpdatedAt(initialState.updatedAt);
-    }
-  }
-
+  const [store] = useState(() => {
+    const instance = createProjectStore(initialState);
+    if (initialState.updatedAt) instance.getState().setUpdatedAt(initialState.updatedAt);
+    return instance;
+  });
   useEffect(() => {
-    const store = storeRef.current;
-    if (!store) {
-      return undefined;
-    }
-
     activeStore = store;
 
-    let lastPersistedSignature = JSON.stringify(
-      selectPersistedProjectState(store.getState())
-    );
+    let lastPersistedSignature = JSON.stringify(selectPersistedProjectState(store.getState()));
     let pendingSnapshot = selectPersistedProjectState(store.getState());
     let pendingSignature = lastPersistedSignature;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -788,6 +917,7 @@ export function StoreProvider({ initialState, children }: StoreProviderProps) {
     ) => {
       saveChain = saveChain.then(async () => {
         if (signature === lastPersistedSignature) {
+          store.getState().setSaveStatus('idle');
           return;
         }
 
@@ -799,7 +929,7 @@ export function StoreProvider({ initialState, children }: StoreProviderProps) {
           if (result.status === 'conflict') {
             // Outro cliente alterou o estado; não sobrescreve. O usuário é
             // avisado e deve recarregar para obter a versão mais recente.
-            store.getState().setSaveStatus('error');
+            store.getState().setSaveStatus('conflict');
             console.warn(
               'Conflito ao salvar: o estado foi alterado em outro lugar. Recarregue a página.'
             );
@@ -810,7 +940,7 @@ export function StoreProvider({ initialState, children }: StoreProviderProps) {
           if (result.updatedAt) {
             store.getState().setUpdatedAt(result.updatedAt);
           }
-          store.getState().setSaveStatus('saved');
+          store.getState().setSaveStatus(result.updatedAt ? 'saved' : 'idle');
         } catch (error) {
           store.getState().setSaveStatus('error');
           console.error('Erro ao salvar estado no Postgres:', error);
@@ -822,13 +952,19 @@ export function StoreProvider({ initialState, children }: StoreProviderProps) {
 
     const schedulePersist = (snapshot: ProjectStateSnapshot) => {
       const signature = JSON.stringify(snapshot);
-      if (signature === lastPersistedSignature) {
-        return;
-      }
-
       pendingSnapshot = snapshot;
       pendingSignature = signature;
 
+      if (!store.getState().updatedAt) {
+        try {
+          window.localStorage.setItem('manati-local-v1', signature);
+          lastPersistedSignature = signature;
+          store.getState().setSaveStatus('saved');
+        } catch {
+          store.getState().setSaveStatus('error');
+        }
+        return;
+      }
       if (timer) {
         clearTimeout(timer);
       }
@@ -841,12 +977,51 @@ export function StoreProvider({ initialState, children }: StoreProviderProps) {
       }, 600);
     };
 
-    const unsubscribe = store.subscribe((state) => {
+    const flushPending = () => {
+      if (!store.getState().updatedAt) return;
+      const scheduled = timer !== null;
+      if (timer) clearTimeout(timer);
+      timer = null;
+      // A pending undo can match the last saved state while another write is in flight.
+      if (scheduled || pendingSignature !== lastPersistedSignature) {
+        const keepalive = new Blob([pendingSignature]).size < 60_000;
+        void flushSnapshot(pendingSnapshot, pendingSignature, keepalive);
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushPending();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flushPending);
+    const warnIfPending = (event: BeforeUnloadEvent) => {
+      if (pendingSignature !== lastPersistedSignature || store.getState().saveStatus === 'saving') {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    };
+    window.addEventListener('beforeunload', warnIfPending);
+    store.setState({
+      retrySave: () => {
+        if (!store.getState().updatedAt) {
+          schedulePersist(pendingSnapshot);
+          return;
+        }
+        flushPending();
+      },
+    });
+    const unsubscribe = store.subscribe((state, previous) => {
+      if (
+        state.locations === previous.locations &&
+        state.activeLocation === previous.activeLocation &&
+        state.phaseColors === previous.phaseColors
+      )
+        return;
       schedulePersist(selectPersistedProjectState(state));
     });
 
-    const legacySnapshot = readLegacyProjectState();
+    const legacySnapshot = store.getState().updatedAt ? null : readLegacyProjectState();
     if (
+      !store.getState().updatedAt &&
       legacySnapshot &&
       !isDefaultProjectState(legacySnapshot) &&
       isDefaultProjectState(selectPersistedProjectState(store.getState()))
@@ -854,31 +1029,25 @@ export function StoreProvider({ initialState, children }: StoreProviderProps) {
       store.setState({
         activeLocation: legacySnapshot.activeLocation,
         locations: legacySnapshot.locations,
-        ...buildDerivedState(
-          legacySnapshot.locations,
-          legacySnapshot.activeLocation
-        ),
+        ...buildDerivedState(legacySnapshot.locations, legacySnapshot.activeLocation),
         phaseColors: { ...legacySnapshot.phaseColors },
       });
     }
 
     return () => {
-      if (timer) {
-        clearTimeout(timer);
-      }
-
+      window.removeEventListener('beforeunload', warnIfPending);
       unsubscribe();
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flushPending);
+      flushPending();
 
       if (activeStore === store) {
         activeStore = null;
       }
     };
-  }, []);
+  }, [store]);
 
-  return createElement(StoreContext.Provider, {
-    value: storeRef.current,
-    children,
-  });
+  return createElement(StoreContext.Provider, { value: store }, children);
 }
 
 type UseStoreHook = {

@@ -1,155 +1,91 @@
 'use client';
+import { TabTrack, MotionPanel } from '@/components/ui/navigation-motion';
 
 import dynamic from 'next/dynamic';
-import { Suspense, useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useState } from 'react';
+import { LayoutDashboard, ArrowRightLeft } from 'lucide-react';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import type { Phase } from '@/lib/production';
+import { useProduction } from '@/lib/hooks/useProduction';
+import FeedCostChart from '@/components/Financeiro/FeedCostChart';
+import RevenueDistribution from '@/components/Financeiro/RevenueDistribution';
+import TankFinancialTable from '@/components/Financeiro/TankFinancialTable';
 
-const FeedCostChart = dynamic(() => import('@/components/Financeiro/FeedCostChart'), {
-  ssr: false,
-  loading: () => <ChartSkeleton />,
-});
-
-const RevenueDistribution = dynamic(() => import('@/components/Financeiro/RevenueDistribution'), {
-  ssr: false,
-  loading: () => <ChartSkeleton />,
-});
-
+const loading = () => (
+  <div className="h-80 rounded-2xl bg-muted animate-pulse" aria-label="Carregando dados" />
+);
 const FishCountChart = dynamic(() => import('@/components/Financeiro/FishCountChart'), {
   ssr: false,
-  loading: () => <ChartSkeleton height={400} />,
+  loading,
 });
-
 const TransfersTimeline = dynamic(() => import('@/components/Financeiro/TransfersTimeline'), {
   ssr: false,
-  loading: () => <ChartSkeleton height={400} />,
+  loading,
 });
-
 const AdjustmentsHistory = dynamic(() => import('@/components/Financeiro/AdjustmentsHistory'), {
   ssr: false,
-  loading: () => <ChartSkeleton height={300} />,
+  loading,
 });
-
-const TankFinancialTable = dynamic(() => import('@/components/Financeiro/TankFinancialTable'), {
-  ssr: false,
-  loading: () => <div className="h-40 rounded-2xl bg-slate-100 animate-pulse" />,
-});
-
-function ChartSkeleton({ height = 280 }: { height?: number }) {
-  return <div className="w-full rounded-2xl bg-slate-100 animate-pulse" style={{ height }} />;
-}
-
-function DeferredSection({
-  children,
-  fallback,
-  rootMargin = '420px',
-}: {
-  children: ReactNode;
-  fallback: ReactNode;
-  rootMargin?: string;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [isReady, setIsReady] = useState(false);
-
-  useEffect(() => {
-    if (isReady) return undefined;
-
-    let cancelled = false;
-    let idleId: number | null = null;
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
-    const node = ref.current;
-
-    const reveal = () => {
-      if (!cancelled) {
-        setIsReady(true);
-      }
-    };
-
-    if (typeof window.requestIdleCallback === 'function') {
-      idleId = window.requestIdleCallback(reveal, { timeout: 1800 });
-    } else {
-      timeoutId = setTimeout(reveal, 1200);
-    }
-
-    if (!node || !('IntersectionObserver' in window)) {
-      return () => {
-        cancelled = true;
-        if (idleId !== null) {
-          window.cancelIdleCallback(idleId);
-        }
-        if (timeoutId !== null) {
-          clearTimeout(timeoutId);
-        }
-      };
-    }
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting) {
-          reveal();
-          observer.disconnect();
-        }
-      },
-      { rootMargin }
-    );
-
-    observer.observe(node);
-
-    return () => {
-      cancelled = true;
-      observer.disconnect();
-      if (idleId !== null) {
-        window.cancelIdleCallback(idleId);
-      }
-      if (timeoutId !== null) {
-        clearTimeout(timeoutId);
-      }
-    };
-  }, [isReady, rootMargin]);
-
-  return <div ref={ref}>{isReady ? children : fallback}</div>;
-}
 
 export default function FinanceiroPage() {
+  const { rows, groups, totals } = useProduction();
+  const [history, setHistory] = useState(false);
+  const [phase, setPhase] = useState<Phase | 'todos'>('todos');
+  const selected = rows.filter((r) => phase === 'todos' || phase === r.phase);
   return (
-    <div className="min-w-0 px-4 py-6 lg:px-6 space-y-6">
-      {/* Custos · Distribuição de Biomassa · Histórico de correções */}
-      <ErrorBoundary>
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Suspense fallback={<ChartSkeleton />}>
-            <FeedCostChart />
-          </Suspense>
-          <Suspense fallback={<ChartSkeleton />}>
-            <RevenueDistribution />
-          </Suspense>
-          <Suspense fallback={<ChartSkeleton height={300} />}>
-            <AdjustmentsHistory />
-          </Suspense>
-        </div>
-      </ErrorBoundary>
-
-      {/* Fish Count Chart + Transfers Timeline */}
-      <ErrorBoundary>
-        <DeferredSection fallback={<ChartSkeleton height={400} />}>
-          <div className="grid items-start gap-4 lg:grid-cols-2">
-            <Suspense fallback={<ChartSkeleton height={400} />}>
-              <FishCountChart />
-            </Suspense>
-            <Suspense fallback={<ChartSkeleton height={400} />}>
+    <div className="mx-auto max-w-[1600px] min-w-0 px-4 py-5 lg:px-10 md:py-7 space-y-5">
+      <div className="flex flex-wrap gap-4 justify-between items-center">
+        <h1 className="text-2xl md:text-3xl font-semibold tracking-tight">Dados de produção</h1>
+        <TabTrack
+          label="Dados de produção"
+          tone="solid"
+          className="flex border bg-card p-1 rounded-xl shadow-xs max-sm:w-full"
+        >
+          {[
+            { label: 'Visão geral', icon: LayoutDashboard, value: false },
+            { label: 'Movimentações', icon: ArrowRightLeft, value: true },
+          ].map(({ label, icon: Icon, value }) => (
+            <button
+              key={label}
+              aria-pressed={history === value}
+              onClick={() => setHistory(value)}
+              className="flex flex-1 justify-center items-center gap-2 whitespace-nowrap rounded-lg px-2 sm:px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-muted aria-pressed:bg-primary aria-pressed:text-white"
+            >
+              <Icon size={16} />
+              {label}
+            </button>
+          ))}
+        </TabTrack>
+      </div>
+      <MotionPanel className="space-y-5" step={Number(history)}>
+        {history ? (
+          <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
+            <ErrorBoundary>
               <TransfersTimeline />
-            </Suspense>
+            </ErrorBoundary>
+            <ErrorBoundary>
+              <AdjustmentsHistory />
+            </ErrorBoundary>
           </div>
-        </DeferredSection>
-      </ErrorBoundary>
-
-      {/* Tank Detail Table */}
-      <ErrorBoundary>
-        <DeferredSection fallback={<div className="h-40 rounded-2xl bg-slate-100 animate-pulse" />}>
-          <Suspense fallback={<div className="h-40 rounded-2xl bg-slate-100 animate-pulse" />}>
-            <TankFinancialTable />
-          </Suspense>
-        </DeferredSection>
-      </ErrorBoundary>
+        ) : (
+          <>
+            <div className="grid gap-5 lg:grid-cols-2">
+              <ErrorBoundary>
+                <RevenueDistribution groups={groups} total={totals.weight} />
+              </ErrorBoundary>
+              <ErrorBoundary>
+                <FeedCostChart groups={groups} total={totals.feed} />
+              </ErrorBoundary>
+            </div>
+            <ErrorBoundary>
+              <FishCountChart rows={selected} phase={phase} onPhaseChange={setPhase} />
+            </ErrorBoundary>
+            <ErrorBoundary>
+              <TankFinancialTable rows={selected} phase={phase} />
+            </ErrorBoundary>
+          </>
+        )}
+      </MotionPanel>
     </div>
   );
 }

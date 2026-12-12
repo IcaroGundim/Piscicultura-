@@ -13,7 +13,7 @@ interface ConfiguracoesPanelProps {
   onSetPremissa: <K extends keyof Premissas>(key: K, value: Premissas[K]) => void;
 }
 
-const fmtBRL = (n: number) => `R$ ${Math.round(n).toLocaleString('pt-BR')}`;
+import { formatMoney as fmtBRL } from '@/lib/format';
 
 export default function ConfiguracoesPanel({
   premissas,
@@ -29,7 +29,7 @@ export default function ConfiguracoesPanel({
       {/* Linha: Premissas | Composição de custos */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[3fr_2fr]">
         {/* Card: Premissas */}
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
+        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
           <div className="border-b border-brand/30 bg-brand px-5 py-3">
             <h3 className="text-base font-semibold text-brand-foreground">Premissas de produção</h3>
             <p className="mt-0.5 text-xs text-brand-foreground/70">Valores anuais</p>
@@ -80,7 +80,7 @@ export default function ConfiguracoesPanel({
         </div>
 
         {/* Card: Composição dos custos */}
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
+        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
           <div className="border-b border-brand/30 bg-brand px-5 py-3">
             <div className="flex items-baseline justify-between">
               <h3 className="text-base font-semibold text-brand-foreground">
@@ -114,7 +114,7 @@ export default function ConfiguracoesPanel({
       </div>
 
       {/* Card: Ciclo de produção */}
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
         <div className="border-b border-brand/30 bg-brand px-5 py-3">
           <h3 className="text-base font-semibold text-brand-foreground">Ciclo de produção</h3>
           <p className="mt-0.5 text-xs text-brand-foreground/70">
@@ -232,7 +232,7 @@ function WeightField({ label, value, phase, onChange }: WeightFieldProps) {
   const id = useId();
   const s = PHASE_STYLES[phase];
   return (
-    <div className="rounded-lg border border-border bg-card px-4 py-3 transition-colors hover:border-foreground/20">
+    <div className="rounded-2xl border border-border bg-card shadow-xs px-4 py-3 transition-colors hover:border-foreground/20">
       <div className={cn('mb-3 border-b pb-2', s.border)}>
         <span className={cn('text-xs font-semibold', s.text)}>{label}</span>
       </div>
