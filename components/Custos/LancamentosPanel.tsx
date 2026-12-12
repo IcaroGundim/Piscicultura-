@@ -1,19 +1,15 @@
 'use client';
 import { TabTrack } from '@/components/ui/navigation-motion';
 
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   FileText,
   Loader2,
   Pencil,
   Plus,
   Trash2,
   ReceiptText,
-  ListFilter,
+  FilterX,
   Wheat,
   Wrench,
   Fish,
@@ -51,7 +47,6 @@ import { FilterSelect } from '@/components/ui/select';
 import ConfirmPopover from '@/components/ui/ConfirmPopover';
 import LancamentoDialog from './LancamentoDialog';
 
-const PAGE_SIZE = 6;
 const months = Array.from({ length: 12 }, (_, i) =>
   new Date(2024, i, 1)
     .toLocaleString('pt-BR', { month: 'long' })
@@ -186,35 +181,18 @@ export default function LancamentosPanel({
 
   const tipoLabel = isReceitaAtivo ? 'receita' : 'lançamento';
   const resultsKey = [tipoAtivo, mes, categoriaFiltro, anoFiltro].join('-');
-  const tableStart = useRef<HTMLDivElement>(null);
-  const pages = Math.max(1, Math.ceil(filtrados.length / PAGE_SIZE));
-  const [paging, setPaging] = useState({ filter: resultsKey, page: 1 });
-  const page = paging.filter === resultsKey ? Math.min(paging.page, pages) : 1;
-  if (paging.filter !== resultsKey || paging.page !== page) setPaging({ filter: resultsKey, page });
-  const start = (page - 1) * PAGE_SIZE;
-  const visible = filtrados.slice(start, start + PAGE_SIZE);
-  const changePage = (next: number) => {
-    setPaging({ filter: resultsKey, page: next });
-    const target = tableStart.current;
-    const header = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
-    if (target && target.getBoundingClientRect().top < header) {
-      window.scrollBy({
-        top: target.getBoundingClientRect().top - header - 8,
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-          ? 'instant'
-          : 'smooth',
-      });
-    }
-  };
   const filtered = categoriaFiltro !== 'todas' || mes !== 0;
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(310px,29%)]">
-      <section className="flex flex-col min-w-0 bg-card rounded-2xl border shadow-xs overflow-hidden">
-        <div className="p-4 sm:p-5 flex items-center gap-3 flex-wrap justify-between">
+      <section
+        aria-label="Lista de lançamentos"
+        className="@container self-start flex flex-col min-w-0 bg-card rounded-2xl border shadow-xs overflow-hidden"
+      >
+        <div className="p-4 @min-[700px]:px-5 border-b flex flex-col @min-[500px]:flex-row @min-[500px]:items-center gap-3 @min-[900px]:gap-4 flex-wrap">
           <TabTrack
             label="Tipo de lançamento"
             tone="surface"
-            className="flex p-1 bg-muted rounded-lg max-sm:w-full"
+            className="flex p-1 bg-muted rounded-lg shrink-0"
           >
             {(['custo', 'receita'] as const).map((t) => (
               <button
@@ -227,7 +205,7 @@ export default function LancamentosPanel({
               </button>
             ))}
           </TabTrack>
-          <div className="flex gap-2 max-sm:w-full">
+          <div className="flex gap-2 @min-[500px]:ml-auto @min-[900px]:order-last">
             <button
               disabled={!temDadosDoTipo || exporting}
               onClick={handleExportPdf}
@@ -239,69 +217,69 @@ export default function LancamentosPanel({
             </button>
             <button
               onClick={handleNew}
-              className="flex items-center justify-center max-sm:flex-1 h-10 px-4 text-sm font-semibold rounded-lg bg-primary text-white hover:bg-teal-800 gap-2"
+              className="flex items-center justify-center flex-1 whitespace-nowrap h-10 px-4 text-sm font-semibold rounded-lg bg-primary text-white hover:bg-teal-800 gap-2"
             >
               <Plus size={16} />
               {novoLabel}
             </button>
           </div>
-        </div>
-        <div
-          ref={tableStart}
-          className="border-b px-4 sm:px-5 pb-4 flex items-center flex-wrap gap-2"
-        >
-          <ListFilter size={17} className="text-muted-foreground hidden sm:block" />
-
-          <FilterSelect<number>
-            label="Mês"
-            value={mes}
-            onChange={setMes}
-            className="sm:w-44"
-            options={[
-              {
-                value: 0,
-                label: 'Todos os meses',
-                icon: <CalendarDays className="text-primary" />,
-              },
-              ...MONTH_LABELS_SHORT.map((_, i) => ({
-                value: i + 1,
-                label: months[i],
-                icon: (
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {String(i + 1).padStart(2, '0')}
-                  </span>
-                ),
-              })),
-            ]}
-          />
-          <FilterSelect<CategoriaLancamento | 'todas'>
-            label="Categoria"
-            value={categoriaFiltro}
-            onChange={setCategoriaFiltro}
-            className="sm:min-w-60"
-            options={[
-              {
-                value: 'todas',
-                label: 'Todas as categorias',
-                icon: <Layers className="text-primary" />,
-              },
-              ...categorias.map((c) => {
-                const Icon = icons[c];
-                return { value: c, label: labels[c], icon: <Icon className="text-primary" /> };
-              }),
-            ]}
-          />
-          {filtered && (
-            <button
-              className="text-primary text-xs font-medium hover:underline"
-              onClick={() => {
-                setMes(0);
-                setCategoriaFiltro('todas');
-              }}
-            >
-              Limpar filtros
-            </button>
-          )}
+          <div className="flex items-center gap-2 min-w-0 w-full @max-[340px]:grid @max-[340px]:grid-cols-[1fr_auto] @min-[900px]:w-auto @min-[900px]:flex-1 @min-[900px]:border-l @min-[900px]:pl-4">
+            {' '}
+            <FilterSelect<number>
+              label="Mês"
+              value={mes}
+              onChange={setMes}
+              icon={<CalendarDays className="text-primary @max-[450px]:hidden" />}
+              className="min-w-0 @max-[340px]:col-start-1 flex-1 @min-[500px]:flex-none @min-[500px]:w-44 data-[size=default]:h-10 @max-[450px]:text-xs @max-[450px]:px-2"
+              options={[
+                {
+                  value: 0,
+                  label: 'Todos os meses',
+                  icon: <CalendarDays className="text-primary" />,
+                },
+                ...MONTH_LABELS_SHORT.map((_, i) => ({
+                  value: i + 1,
+                  label: months[i],
+                  icon: (
+                    <span className="text-xs tabular-nums text-muted-foreground">
+                      {String(i + 1).padStart(2, '0')}
+                    </span>
+                  ),
+                })),
+              ]}
+            />
+            <FilterSelect<CategoriaLancamento | 'todas'>
+              label="Categoria"
+              value={categoriaFiltro}
+              onChange={setCategoriaFiltro}
+              icon={<Layers className="text-primary @max-[450px]:hidden" />}
+              className="min-w-0 flex-[1.2] @min-[340px]:max-w-64 @max-[340px]:col-start-1 data-[size=default]:h-10 @max-[450px]:text-xs @max-[450px]:px-2"
+              options={[
+                {
+                  value: 'todas',
+                  label: 'Todas as categorias',
+                  icon: <Layers className="text-primary" />,
+                },
+                ...categorias.map((c) => {
+                  const Icon = icons[c];
+                  return { value: c, label: labels[c], icon: <Icon className="text-primary" /> };
+                }),
+              ]}
+            />
+            {filtered && (
+              <button
+                aria-label="Limpar filtros"
+                title="Limpar filtros"
+                className="text-primary rounded-lg size-9 shrink-0 grid place-items-center hover:bg-accent @max-[340px]:col-start-2 @max-[340px]:row-start-1 @max-[340px]:row-span-2"
+                onClick={() => {
+                  setMes(0);
+                  setCategoriaFiltro('todas');
+                }}
+              >
+                <FilterX size={17} />
+              </button>
+            )}
+          </div>{' '}
         </div>
         {filtrados.length === 0 ? (
           <div
@@ -327,56 +305,70 @@ export default function LancamentosPanel({
             </p>
           </div>
         ) : (
-          <div key={resultsKey + ':' + page} className="results-in overflow-x-auto">
-            <table className="w-full text-sm max-md:block">
-              <thead className="max-md:sr-only bg-muted/40 text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-3 text-left font-medium">Mês</th>
-                  <th className="px-3 py-3 text-left font-medium">Categoria</th>
-                  <th className="px-3 py-3 text-right font-medium">Qtd</th>
-                  <th className="px-3 py-3 text-right font-medium">Preço un.</th>
-                  <th className="px-3 py-3 text-right font-medium">Total</th>
-                  <th className="px-3 py-3" />
+          <div
+            key={resultsKey}
+            role="region"
+            aria-label="Registros de lançamentos"
+            tabIndex={0}
+            className="results-in max-h-[min(52dvh,26rem)] overflow-auto @min-[680px]:scroll-pt-11 [scrollbar-width:thin] [scrollbar-color:var(--color-primary)_transparent] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+          >
+            <table className="w-full text-sm @max-[680px]:block">
+              <thead className="@max-[680px]:sr-only @min-[680px]:sticky top-0 z-10 bg-muted text-xs text-muted-foreground">
+                <tr className="[&>th]:px-3 [&>th]:py-3 [&>th]:font-medium text-right">
+                  <th className="text-left pl-5!">Categoria e descrição</th>
+                  <th className="text-left">Mês</th>
+                  <th>Qtd.</th>
+                  <th>Preço un.</th>
+                  <th>Total</th>
+                  <th className="text-center pr-5! w-24">Ações</th>
                 </tr>
               </thead>
-              <tbody className="max-md:block divide-y divide-border/60">
-                {visible.map((l) => {
-                  const catLabel = labels[l.categoria as keyof typeof labels] ?? l.categoria;
+              <tbody className="@max-[680px]:block divide-y divide-border/60 tabular-nums">
+                {filtrados.map((l) => {
+                  const catLabel = labels[l.categoria] ?? l.categoria;
+                  const Icon = icons[l.categoria] ?? ReceiptText;
                   return (
                     <tr
                       key={l.id}
-                      className="hover:bg-muted/30 max-md:grid max-md:grid-cols-2 max-md:px-4 max-md:py-2 max-md:items-center max-md:[&>td]:p-1"
+                      className="hover:bg-muted/30 @min-[680px]:[&>td]:px-3 @min-[680px]:[&>td]:py-3 @max-[680px]:grid @max-[680px]:grid-cols-[auto_1fr_auto] @max-[680px]:px-4 @max-[680px]:py-3 @max-[680px]:items-center @max-[680px]:gap-y-1"
                     >
-                      <td className="px-3 py-2 tabular-nums max-md:text-xs max-md:text-muted-foreground">
+                      <td className="@min-[680px]:pl-5! col-span-2 min-w-0">
+                        <div className="flex items-center gap-3">
+                          <span className="grid place-items-center rounded-lg size-9 shrink-0 bg-accent text-primary">
+                            <Icon size={17} />
+                          </span>
+                          <div className="min-w-0">
+                            <span className="font-medium">{catLabel}</span>
+                            {l.descricao && (
+                              <span className="mt-0.5 block max-w-72 [overflow-wrap:anywhere] text-xs text-muted-foreground">
+                                {l.descricao}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="text-muted-foreground whitespace-nowrap text-xs row-start-2 col-span-2 @min-[340px]:@max-[680px]:pl-12 @min-[680px]:text-[13px]">
                         {MONTH_LABELS_SHORT[l.mes - 1]}/{l.ano}
                       </td>
-                      <td className="px-3 py-2 max-md:row-start-1 max-md:col-span-2 max-md:font-semibold">
-                        <span className="text-foreground">{catLabel}</span>
-                        {l.descricao && (
-                          <span className="mt-0.5 block max-w-64 break-words text-xs text-muted-foreground">
-                            {l.descricao}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums max-md:col-start-1 max-md:row-start-3 max-md:text-left">
+                      <td className="text-right whitespace-nowrap @max-[680px]:text-xs @min-[340px]:@max-[680px]:pl-12 row-start-3">
                         {l.quantidade.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}
-                        <span className="ml-1 text-[10px] text-muted-foreground">
+                        <span className="ml-1 text-xs text-muted-foreground">
                           {CATEGORIA_UNIDADES[l.categoria]}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-right tabular-nums">
-                        <span className="md:hidden text-xs text-muted-foreground">Unitário </span>
+                      <td className="row-start-3 @max-[400px]:col-span-2 whitespace-nowrap @min-[680px]:text-right @max-[680px]:text-xs">
+                        <span className="@min-[680px]:hidden mx-1 text-muted-foreground">×</span>
                         {formatMoney(l.precoUnitario)}
                       </td>
                       <td
                         className={cn(
-                          'px-3 py-2 text-right font-medium tabular-nums max-md:row-start-2 max-md:col-start-2',
+                          'text-right font-semibold whitespace-nowrap row-start-2 @min-[400px]:row-span-2 col-start-3',
                           isReceitaAtivo ? 'text-emerald-700' : 'text-foreground'
                         )}
                       >
                         {formatMoney(totalLancamento(l))}
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="row-start-1 col-start-3 @min-[680px]:pr-5!">
                         <div className="flex items-center justify-end gap-1">
                           <button
                             type="button"
@@ -419,60 +411,12 @@ export default function LancamentosPanel({
         )}
         <div className="flex flex-wrap gap-2 items-center justify-between px-4 py-3 sm:px-5 mt-auto bg-muted/40 border-t text-sm">
           <span role="status" className="text-xs text-muted-foreground tabular-nums">
-            {pages > 1 && start + 1 + '–' + (start + visible.length) + ' de '}
             {filtrados.length} {filtrados.length === 1 ? 'registro' : 'registros'}
           </span>
-          {pages > 1 && (
-            <nav
-              aria-label="Páginas de lançamentos"
-              className="flex items-center gap-1 max-md:order-last max-md:w-full max-md:justify-center [&>button]:size-8 max-md:[&>button]:size-9 [&>button]:rounded-lg [&>button]:grid [&>button]:place-items-center [&>button]:transition-colors [&>button:disabled]:opacity-30 [&>button:enabled:not([aria-current]):hover]:bg-accent [&>button:enabled:not([aria-current]):hover]:text-primary"
-            >
-              <button
-                aria-label="Primeira página"
-                disabled={page === 1}
-                onClick={() => changePage(1)}
-              >
-                <ChevronsLeft size={16} />
-              </button>
-              <button
-                aria-label="Página anterior"
-                disabled={page === 1}
-                onClick={() => changePage(page - 1)}
-              >
-                <ChevronLeft size={16} />
-              </button>
-              {Array.from(
-                { length: Math.min(3, pages) },
-                (_, i) => Math.max(1, Math.min(page - 1, pages - 2)) + i
-              ).map((n) => (
-                <button
-                  key={n}
-                  aria-label={'Página ' + n}
-                  aria-current={page === n ? 'page' : undefined}
-                  className="text-xs font-medium aria-[current=page]:bg-primary aria-[current=page]:text-white"
-                  onClick={() => changePage(n)}
-                >
-                  {n}
-                </button>
-              ))}
-              <button
-                aria-label="Próxima página"
-                disabled={page === pages}
-                onClick={() => changePage(page + 1)}
-              >
-                <ChevronRight size={16} />
-              </button>
-              <button
-                aria-label="Última página"
-                disabled={page === pages}
-                onClick={() => changePage(pages)}
-              >
-                <ChevronsRight size={16} />
-              </button>
-            </nav>
-          )}
-          <span className="font-semibold">
-            {filtered ? 'Subtotal' : 'Total'} ·{' '}
+          <span className="font-semibold tabular-nums text-base">
+            <span className="text-xs font-medium text-muted-foreground mr-2">
+              {filtered ? 'Subtotal' : 'Total'}
+            </span>
             {formatMoney(filtrados.reduce((s, l) => s + totalLancamento(l), 0))}
           </span>
         </div>
