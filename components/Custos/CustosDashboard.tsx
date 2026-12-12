@@ -40,6 +40,16 @@ export default function CustosDashboard({ persistente }: { persistente: boolean 
   const ano = years.includes(year) ? year : years[0];
   const all = tab === 'resumo' && granularity === 'anual';
   const entries = custos.lancamentos.filter((l) => all || l.ano === ano);
+  const yearPicker = (
+    <FilterSelect<number>
+      label="Ano de referência"
+      value={ano}
+      onChange={setYear}
+      className="data-[size=default]:h-10 font-medium max-sm:w-fit"
+      icon={<CalendarDays className="text-primary" />}
+      options={years.map((y) => ({ value: y, label: String(y) }))}
+    />
+  );
   const costs = totalDespesasAnuais(entries);
   const income = receitaTotalAnual(entries);
   return (
@@ -64,52 +74,55 @@ export default function CustosDashboard({ persistente }: { persistente: boolean 
           ))}
         </TabTrack>
       </div>
-      <div className="flex items-center gap-3 flex-wrap">
-        {tab === 'resumo' && (
-          <TabTrack label="Período" tone="surface" className="flex bg-muted border rounded-lg p-1">
-            {(['mensal', 'anual'] as const).map((g) => (
-              <button
-                key={g}
-                aria-pressed={granularity === g}
-                onClick={() => setGranularity(g)}
-                className="rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground aria-pressed:text-primary aria-pressed:bg-white aria-pressed:shadow-xs"
-              >
-                {g === 'mensal' ? 'Mensal' : 'Anual'}
-              </button>
-            ))}
-          </TabTrack>
-        )}
-        {all ? (
-          <span className="text-sm text-muted-foreground">Todos os anos</span>
-        ) : (
-          <FilterSelect<number>
-            label="Ano de referência"
-            value={ano}
-            onChange={setYear}
-            className="data-[size=default]:h-10 font-medium max-sm:w-fit"
-            icon={<CalendarDays className="text-primary" />}
-            options={years.map((y) => ({ value: y, label: String(y) }))}
-          />
-        )}
-        <span className="text-sm text-muted-foreground">
-          {entries.length} {entries.length === 1 ? 'lançamento' : 'lançamentos'}
-        </span>
-        <span role="status" className="sm:ml-auto text-xs text-muted-foreground">
-          {!persistente
-            ? null
-            : status === 'saving'
-              ? 'Salvando…'
-              : status === 'error' || status === 'conflict'
-                ? 'Falha ao salvar'
-                : updated
-                  ? 'Última gravação em ' +
-                    new Date(updated).toLocaleString('pt-BR', {
-                      dateStyle: 'short',
-                      timeStyle: 'short',
-                    })
-                  : ''}
-        </span>
-      </div>
+      {(tab !== 'config' || persistente) && (
+        <div className="flex items-center gap-3 flex-wrap">
+          {tab !== 'config' && (
+            <>
+              {tab === 'resumo' && (
+                <TabTrack
+                  label="Período"
+                  tone="surface"
+                  className="flex bg-muted border rounded-lg p-1"
+                >
+                  {(['mensal', 'anual'] as const).map((g) => (
+                    <button
+                      key={g}
+                      aria-pressed={granularity === g}
+                      onClick={() => setGranularity(g)}
+                      className="rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground aria-pressed:text-primary aria-pressed:bg-white aria-pressed:shadow-xs"
+                    >
+                      {g === 'mensal' ? 'Mensal' : 'Anual'}
+                    </button>
+                  ))}
+                </TabTrack>
+              )}
+              {all ? (
+                <span className="text-sm text-muted-foreground">Todos os anos</span>
+              ) : (
+                yearPicker
+              )}
+              <span className="text-sm text-muted-foreground">
+                {entries.length} {entries.length === 1 ? 'lançamento' : 'lançamentos'}
+              </span>
+            </>
+          )}
+          <span role="status" className="sm:ml-auto text-xs text-muted-foreground">
+            {!persistente
+              ? null
+              : status === 'saving'
+                ? 'Salvando…'
+                : status === 'error' || status === 'conflict'
+                  ? 'Falha ao salvar'
+                  : updated
+                    ? 'Última gravação em ' +
+                      new Date(updated).toLocaleString('pt-BR', {
+                        dateStyle: 'short',
+                        timeStyle: 'short',
+                      })
+                    : ''}
+          </span>
+        </div>
+      )}
       {tab !== 'config' && (
         <dl className="metric-strip grid grid-cols-2 md:grid-cols-3 gap-3 lg:gap-5">
           {[
@@ -173,6 +186,10 @@ export default function CustosDashboard({ persistente }: { persistente: boolean 
         )}
         {tab === 'config' && (
           <ConfiguracoesPanel
+            key={location}
+            ano={ano}
+            yearPicker={yearPicker}
+            onOpenEntries={() => setTab('lancamentos')}
             premissas={premissas}
             custos={{ ...custos, lancamentos: entries }}
             onSetPremissa={(key, value) => update({ [key]: value })}

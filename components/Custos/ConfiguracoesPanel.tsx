@@ -1,292 +1,144 @@
 'use client';
 
-import { useId } from 'react';
+import type { ReactNode } from 'react';
+import { ArrowUpRight, ChartPie, ReceiptText, Target, TrendingUp } from 'lucide-react';
+import { composicaoPorCategoria, totalDespesasAnuais } from '@/lib/lancamentos';
+import { formatMoney, formatPercent } from '@/lib/format';
 import type { Custos, Premissas } from '@/lib/types';
-import { CATEGORIA_CUSTO_COLORS, CATEGORIA_CUSTO_LABELS } from '@/lib/types';
-import { CATEGORIAS_CUSTO, totalPorCategoriaCusto } from '@/lib/lancamentos';
-import { cn } from '@/lib/utils';
+import PremissaField from './PremissaField';
 import PhaseFlow from './PhaseFlow';
 
-interface ConfiguracoesPanelProps {
+interface Props {
   premissas: Premissas;
   custos: Custos;
-  onSetPremissa: <K extends keyof Premissas>(key: K, value: Premissas[K]) => void;
+  ano: number;
+  yearPicker: ReactNode;
+  onOpenEntries: () => void;
+  onSetPremissa: (key: keyof Premissas, value: number) => void;
 }
 
-import { formatMoney as fmtBRL } from '@/lib/format';
+const fields = [
+  ['producao_anual', 'Produção anual', 'kg/ano'],
+  ['preco_venda', 'Preço de venda', 'R$/kg'],
+  ['ciclos_ano', 'Ciclos por ano', 'ciclos'],
+  ['conversao_alimentar', 'Conversão alimentar', 'kg/kg'],
+] as const;
 
 export default function ConfiguracoesPanel({
   premissas,
   custos,
+  ano,
+  yearPicker,
+  onOpenEntries,
   onSetPremissa,
-}: ConfiguracoesPanelProps) {
-  const porCategoria = totalPorCategoriaCusto(custos.lancamentos);
-  const custoTotal = CATEGORIAS_CUSTO.reduce((sum, cat) => sum + porCategoria[cat], 0);
-  const pctOf = (part: number) => (custoTotal > 0 ? (part / custoTotal) * 100 : 0);
-
+}: Props) {
+  const costs = composicaoPorCategoria(custos.lancamentos, 'custo');
+  const total = totalDespesasAnuais(custos.lancamentos);
+  const revenue = premissas.producao_anual * premissas.preco_venda;
   return (
-    <div className="space-y-4">
-      {/* Linha: Premissas | Composição de custos */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[3fr_2fr]">
-        {/* Card: Premissas */}
-        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-          <div className="border-b border-brand/30 bg-brand px-5 py-3">
-            <h3 className="text-base font-semibold text-brand-foreground">Premissas de produção</h3>
-            <p className="mt-0.5 text-xs text-brand-foreground/70">Valores anuais</p>
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.85fr)_minmax(340px,1fr)] items-start">
+      <div className="min-w-0 space-y-5">
+        <section className="rounded-2xl border shadow-xs bg-card p-4 sm:p-6">
+          <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+            <Target className="text-primary" size={20} />
+            Planejamento anual
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            As premissas valem para toda a unidade, independentemente do ano selecionado.
+          </p>
+          <div className="mt-5 grid sm:grid-cols-2 gap-4 sm:gap-x-6">
+            {fields.map(([key, label, unit]) => (
+              <PremissaField
+                key={key}
+                label={label}
+                unit={unit}
+                value={premissas[key]}
+                onChange={(v) => onSetPremissa(key, v)}
+              />
+            ))}
           </div>
-          <div className="px-5 py-4">
-            <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
-              <CompactRow
-                label="Produção"
-                value={premissas.producao_anual}
-                unit="kg/ano"
-                step="1000"
-                onChange={(v) => onSetPremissa('producao_anual', v)}
-              />
-              <CompactRow
-                label="Conversão alimentar"
-                value={premissas.conversao_alimentar}
-                unit="kg/kg"
-                onChange={(v) => onSetPremissa('conversao_alimentar', v)}
-              />
-              <CompactRow
-                label="Ciclos por ano"
-                value={premissas.ciclos_ano}
-                unit="ciclos"
-                onChange={(v) => onSetPremissa('ciclos_ano', v)}
-              />
-              <CompactRow
-                label="Preço de venda"
-                value={premissas.preco_venda}
-                unit="R$/kg"
-                onChange={(v) => onSetPremissa('preco_venda', v)}
-              />
-              <CompactRow
-                label="Período de engorda"
-                value={premissas.periodo_engorda}
-                unit="meses"
-                step="1"
-                onChange={(v) => onSetPremissa('periodo_engorda', v)}
-              />
-              <CompactRow
-                label="Período de recria"
-                value={premissas.periodo_recria}
-                unit="meses"
-                step="1"
-                onChange={(v) => onSetPremissa('periodo_recria', v)}
-              />
-            </div>
+        </section>
+        <PhaseFlow premissas={premissas} onChange={onSetPremissa} />
+      </div>
+      <aside className="min-w-0 space-y-5">
+        <section className="relative overflow-hidden rounded-2xl text-white bg-[#094859] p-5 sm:p-6">
+          <div className="absolute inset-0 bg-[url('/lago.svg')] bg-right-bottom bg-no-repeat bg-[length:auto_100%] [mask-image:linear-gradient(to_right,transparent_35%,black)]" />
+          <div className="relative">
+            <h2 className="flex items-center gap-2 font-medium text-sm">
+              <TrendingUp size={18} className="text-[#8be7d5]" />
+              Receita bruta projetada
+            </h2>
+            <p
+              key={revenue}
+              className="results-in my-2 text-2xl xl:text-[28px] font-semibold tracking-tight tabular-nums break-words"
+            >
+              {formatMoney(revenue)}
+            </p>
+            <p className="text-sm text-teal-50">
+              {premissas.producao_anual.toLocaleString('pt-BR')} kg/ano ×{' '}
+              {formatMoney(premissas.preco_venda)}/kg
+            </p>
           </div>
-        </div>
-
-        {/* Card: Composição dos custos */}
-        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-          <div className="border-b border-brand/30 bg-brand px-5 py-3">
-            <div className="flex items-baseline justify-between">
-              <h3 className="text-base font-semibold text-brand-foreground">
-                Composição dos custos
-              </h3>
-              <span className="text-[10px] text-brand-foreground/70">
-                edite em <span className="font-medium">Lançamentos</span>
-              </span>
-            </div>
+        </section>
+        <section className="rounded-2xl border bg-card shadow-xs p-4 sm:p-6">
+          <div className="flex items-center flex-wrap justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+              <ChartPie size={19} className="text-primary" />
+              Custos por categoria
+            </h2>
+            {yearPicker}
           </div>
-          <div className="px-5 py-4">
-            <div className="mb-3 border-b border-border/60 pb-3">
-              <span className="text-xs text-muted-foreground">Custo total anual</span>
-              <p className="font-mono text-xl font-semibold tabular-nums text-brand">
-                {fmtBRL(custoTotal)}
+          <div className="mt-5 pb-4 border-b">
+            <p className="text-sm text-muted-foreground">Total lançado em {ano}</p>
+            <p className="mt-1 font-semibold text-2xl tracking-tight tabular-nums">
+              {formatMoney(total)}
+            </p>
+          </div>
+          {costs.length ? (
+            <ul className="space-y-4 py-5">
+              {costs.map((c) => {
+                const percent = (c.valor / total) * 100;
+                return (
+                  <li key={c.categoria}>
+                    <div className="flex items-baseline justify-between gap-2 text-sm">
+                      <span>{c.label}</span>
+                      <span className="text-right font-medium tabular-nums">
+                        {formatMoney(c.valor)}{' '}
+                        <span className="text-xs text-muted-foreground ml-1">
+                          {formatPercent(percent)}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="mt-2 h-1.5 bg-muted rounded-full overflow-hidden">
+                      <div
+                        className="feed-bar h-full rounded-full"
+                        style={{ width: percent + '%', backgroundColor: c.color }}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <div className="py-7 text-center">
+              <div className="mx-auto grid place-items-center rounded-full bg-accent text-primary size-12 mb-3">
+                <ReceiptText size={22} />
+              </div>
+              <h3 className="font-semibold text-sm">Nenhum custo em {ano}</h3>
+              <p className="mt-1 text-sm text-muted-foreground mx-auto max-w-64">
+                Registre uma despesa para acompanhar a divisão dos custos.
               </p>
             </div>
-            <div className="space-y-2.5">
-              {CATEGORIAS_CUSTO.map((cat) => (
-                <CostBar
-                  key={cat}
-                  label={CATEGORIA_CUSTO_LABELS[cat]}
-                  value={porCategoria[cat]}
-                  pct={pctOf(porCategoria[cat])}
-                  color={CATEGORIA_CUSTO_COLORS[cat]}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Card: Ciclo de produção */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-        <div className="border-b border-brand/30 bg-brand px-5 py-3">
-          <h3 className="text-base font-semibold text-brand-foreground">Ciclo de produção</h3>
-          <p className="mt-0.5 text-xs text-brand-foreground/70">
-            Pesos de transferência entre fases
-          </p>
-        </div>
-        <div className="px-5 py-4">
-          <PhaseFlow
-            fromKg={premissas.peso_transfer_bercario}
-            midKg={premissas.peso_transfer_recria}
-          />
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <WeightField
-              label="Berçário → Recria"
-              value={premissas.peso_transfer_bercario}
-              phase="bercario"
-              onChange={(v) => onSetPremissa('peso_transfer_bercario', v)}
-            />
-            <WeightField
-              label="Recria → Engorda"
-              value={premissas.peso_transfer_recria}
-              phase="recria"
-              onChange={(v) => onSetPremissa('peso_transfer_recria', v)}
-            />
-            <WeightField
-              label="Peso final engorda"
-              value={premissas.peso_final_engorda}
-              phase="engorda"
-              onChange={(v) => onSetPremissa('peso_final_engorda', v)}
-            />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-interface CompactRowProps {
-  label: string;
-  value: number;
-  unit: string;
-  onChange: (v: number) => void;
-  step?: string;
-  highlight?: boolean;
-}
-
-function CompactRow({
-  label,
-  value,
-  unit,
-  onChange,
-  step = 'any',
-  highlight = false,
-}: CompactRowProps) {
-  const id = useId();
-  return (
-    <div className="flex items-center justify-between gap-3 py-1.5">
-      <label
-        htmlFor={id}
-        className={cn(
-          'shrink-0 text-sm font-medium text-muted-foreground',
-          highlight && 'text-foreground'
-        )}
-      >
-        {label}
-      </label>
-      <span className="flex items-center gap-1.5">
-        <input
-          id={id}
-          type="text"
-          inputMode="decimal"
-          step={step}
-          value={value}
-          onChange={(e) => {
-            const n = parseFloat(e.target.value.replace(',', '.'));
-            onChange(Number.isFinite(n) && n >= 0 ? n : 0);
-          }}
-          onFocus={(e) => {
-            const len = e.target.value.length;
-            e.target.setSelectionRange(len, len);
-          }}
-          onClick={(e) => {
-            const el = e.currentTarget;
-            const len = el.value.length;
-            el.setSelectionRange(len, len);
-          }}
-          className={cn(
-            'w-24 rounded-md border border-input bg-background px-2.5 py-1.5 text-right font-mono text-sm font-medium tabular-nums text-foreground outline-none transition-colors',
-            'hover:border-foreground/30 focus:border-brand focus:ring-2 focus:ring-brand/20',
-            highlight && 'w-28'
           )}
-        />
-        <span className="w-10 shrink-0 font-mono text-xs text-muted-foreground">{unit}</span>
-      </span>
-    </div>
-  );
-}
-
-type Phase = 'bercario' | 'recria' | 'engorda';
-
-const PHASE_STYLES: Record<Phase, { text: string; border: string }> = {
-  bercario: { text: 'text-(--phase-bercario)', border: 'border-b-(--phase-bercario)/40' },
-  recria: { text: 'text-(--phase-recria)', border: 'border-b-(--phase-recria)/40' },
-  engorda: { text: 'text-(--phase-engorda)', border: 'border-b-(--phase-engorda)/40' },
-};
-
-interface WeightFieldProps {
-  label: string;
-  value: number;
-  phase: Phase;
-  onChange: (v: number) => void;
-}
-
-function WeightField({ label, value, phase, onChange }: WeightFieldProps) {
-  const id = useId();
-  const s = PHASE_STYLES[phase];
-  return (
-    <div className="rounded-2xl border border-border bg-card shadow-xs px-4 py-3 transition-colors hover:border-foreground/20">
-      <div className={cn('mb-3 border-b pb-2', s.border)}>
-        <span className={cn('text-xs font-semibold', s.text)}>{label}</span>
-      </div>
-      <div className="flex items-baseline gap-1.5">
-        <input
-          id={id}
-          type="text"
-          inputMode="decimal"
-          step="any"
-          value={value}
-          onChange={(e) => {
-            const n = parseFloat(e.target.value.replace(',', '.'));
-            onChange(Number.isFinite(n) && n >= 0 ? n : 0);
-          }}
-          onFocus={(e) => {
-            const len = e.target.value.length;
-            e.target.setSelectionRange(len, len);
-          }}
-          onClick={(e) => {
-            const el = e.currentTarget;
-            const len = el.value.length;
-            el.setSelectionRange(len, len);
-          }}
-          className="w-full min-w-0 bg-transparent font-mono text-2xl font-bold tabular-nums text-foreground outline-none"
-        />
-        <span className="shrink-0 font-mono text-xs text-muted-foreground">kg/peixe</span>
-      </div>
-    </div>
-  );
-}
-
-interface CostBarProps {
-  label: string;
-  value: number;
-  pct: number;
-  color: string;
-}
-
-function CostBar({ label, value, pct, color }: CostBarProps) {
-  return (
-    <div>
-      <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
-        <span className="min-w-0 truncate text-foreground/80">{label}</span>
-        <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
-          {fmtBRL(value)}
-          <span className="ml-1.5 text-[10px]">{pct.toFixed(1)}%</span>
-        </span>
-      </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-        <div
-          className="h-full rounded-full transition-all duration-300"
-          style={{ width: `${Math.min(pct, 100)}%`, backgroundColor: color }}
-        />
-      </div>
+          <button
+            type="button"
+            onClick={onOpenEntries}
+            className="flex w-full items-center justify-center gap-2 rounded-lg py-3 bg-accent text-primary hover:bg-teal-100 transition-colors text-sm font-semibold"
+          >
+            Ir para lançamentos <ArrowUpRight size={16} />
+          </button>
+        </section>
+      </aside>
     </div>
   );
 }
