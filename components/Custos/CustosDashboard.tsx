@@ -1,4 +1,5 @@
 'use client';
+import dynamic from 'next/dynamic';
 import { TabTrack, MotionPanel } from '@/components/ui/navigation-motion';
 import { FilterSelect } from '@/components/ui/select';
 
@@ -19,6 +20,12 @@ import ConfiguracoesPanel from '@/components/Custos/ConfiguracoesPanel';
 import LancamentosPanel from '@/components/Custos/LancamentosPanel';
 import ResumoPanel, { type Granularidade } from '@/components/Custos/ResumoPanel';
 
+const ComparativoMensal = dynamic(() => import('./charts/ComparativoMensal'), {
+  ssr: false,
+  loading: () => (
+    <div className="h-60 rounded-2xl bg-muted animate-pulse" aria-label="Carregando gráfico" />
+  ),
+});
 const tabs = [
   { id: 'lancamentos', label: 'Lançamentos', icon: ReceiptText },
   { id: 'resumo', label: 'Resumo', icon: ChartColumn },
@@ -38,6 +45,7 @@ export default function CustosDashboard({ persistente }: { persistente: boolean 
   const years = anosDisponiveis(custos.lancamentos);
   if (!years.length) years.push(new Date().getFullYear());
   const ano = years.includes(year) ? year : years[0];
+  const showChart = tab === 'lancamentos';
   const all = tab === 'resumo' && granularity === 'anual';
   const entries = custos.lancamentos.filter((l) => all || l.ano === ano);
   const yearPicker = (
@@ -124,53 +132,68 @@ export default function CustosDashboard({ persistente }: { persistente: boolean 
         </div>
       )}
       {tab !== 'config' && (
-        <dl className="metric-strip grid grid-cols-2 md:grid-cols-3 gap-3 lg:gap-5">
-          {[
-            {
-              label: 'Resultado',
-              value: income - costs,
-              icon: Wallet,
-              style:
-                'bg-[#094859] bg-[url(/lago.svg)] bg-right-bottom bg-no-repeat bg-[length:auto_100%] text-white max-md:col-span-2',
-              tone: 'text-[#8be7d5]',
-            },
-            {
-              label: 'Custos',
-              value: costs,
-              icon: ArrowUpRight,
-              style: 'bg-card border',
-              tone: 'text-rose-600 bg-rose-50',
-            },
-            {
-              label: 'Receitas',
-              value: income,
-              icon: ArrowDownLeft,
-              style: 'bg-card border',
-              tone: 'text-emerald-700 bg-emerald-50',
-            },
-          ].map(({ label, value, icon: Icon, style, tone }, i) => (
-            <div
-              key={label}
-              className={
-                'relative isolate overflow-hidden rounded-2xl p-4 lg:px-6 lg:py-5 shadow-xs ' +
-                style
-              }
-            >
-              {i === 0 && (
-                <div className="absolute inset-0 -z-10 bg-linear-to-r from-[#094859] from-48% to-transparent" />
-              )}
-              <dt className="flex gap-2 items-center font-medium text-sm">
-                <span className={'rounded-lg p-1.5 ' + tone}>
-                  <Icon size={18} />
-                </span>
-                {label}
-              </dt>
-              <dd className="mt-2 text-lg sm:text-2xl lg:text-[28px] font-semibold tracking-tight tabular-nums break-words">
-                {formatMoney(value)}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <div
+          className={
+            showChart
+              ? 'grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:has-[button[aria-expanded=false]]:grid-cols-1 lg:has-[button[aria-expanded=false]]:[&>dl]:grid-cols-3 lg:has-[button[aria-expanded=false]]:[&>dl>div:first-child]:col-span-1'
+              : ''
+          }
+        >
+          <dl
+            className={
+              'metric-strip grid grid-cols-2 md:grid-cols-3 gap-3 ' +
+              (showChart ? 'lg:grid-cols-2 ' : 'lg:gap-5')
+            }
+          >
+            {[
+              {
+                label: 'Resultado',
+                value: income - costs,
+                icon: Wallet,
+                style:
+                  'bg-[#094859] bg-[url(/lago.svg)] bg-right-bottom bg-no-repeat bg-[length:auto_100%] text-white max-md:col-span-2',
+                tone: 'text-[#8be7d5]',
+              },
+              {
+                label: 'Custos',
+                value: costs,
+                icon: ArrowUpRight,
+                style: 'bg-card border',
+                tone: 'text-rose-600 bg-rose-50',
+              },
+              {
+                label: 'Receitas',
+                value: income,
+                icon: ArrowDownLeft,
+                style: 'bg-card border',
+                tone: 'text-emerald-700 bg-emerald-50',
+              },
+            ].map(({ label, value, icon: Icon, style, tone }, i) => (
+              <div
+                key={label}
+                className={
+                  'relative isolate overflow-hidden rounded-2xl p-4 xl:px-5 lg:py-5 shadow-xs flex flex-col justify-center @container ' +
+                  style +
+                  (showChart && i === 0 ? ' lg:col-span-2' : '')
+                }
+              >
+                {i === 0 && (
+                  <div className="absolute inset-0 -z-10 bg-linear-to-r from-[#094859] from-48% to-transparent" />
+                )}
+                <dt className="flex gap-2 items-center font-medium text-sm">
+                  <span className={'rounded-lg p-1.5 ' + tone}>
+                    <Icon size={18} />
+                  </span>
+                  {label}
+                </dt>
+                <dd className="mt-2 text-lg @min-[175px]:text-xl @min-[210px]:text-2xl @min-[270px]:text-[28px] font-semibold tracking-tight tabular-nums break-words">
+                  {formatMoney(value)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {showChart && <ComparativoMensal ano={ano} lancamentos={custos.lancamentos} />}
+        </div>
       )}
       <MotionPanel step={tabs.findIndex((t) => t.id === tab)} scope={granularity + ano}>
         {tab === 'lancamentos' && (
