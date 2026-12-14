@@ -107,6 +107,7 @@ export interface Lancamento {
   categoria: CategoriaLancamento;
   quantidade: number;
   precoUnitario: number;
+  responsavelPagamento?: string;
   descricao?: string;
 }
 

@@ -159,6 +159,11 @@ export function outrasDespesasAnuais(lancamentos: Lancamento[]): number {
   return t.ferramentas + t.sal_grosso + t.cal + t.outras;
 }
 
+export function custoMedioMensal(lancamentos: Lancamento[]) {
+  const meses = new Set(lancamentos.filter(isCusto).map((l) => l.ano * 12 + l.mes)).size;
+  return { meses, valor: meses ? totalDespesasAnuais(lancamentos) / meses : 0 };
+}
+
 export function totalDespesasAnuais(lancamentos: Lancamento[]): number {
   return (
     custoRacaoAnual(lancamentos) +

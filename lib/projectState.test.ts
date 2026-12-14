@@ -78,6 +78,20 @@ describe('normalizeProjectState — validação de tanques/lotes', () => {
 });
 
 describe('normalizeProjectState — lançamentos (regressão item 1)', () => {
+  it('mantém o responsável apenas nos custos e aceita registros antigos', () => {
+    const state = normalizeProjectState({});
+    const base = { ano: 2026, mes: 1, quantidade: 1, precoUnitario: 50 };
+    state.locations.acre.custos.lancamentos = [
+      { ...base, id: '1', categoria: 'racao', responsavelPagamento: '  João Silva  ' },
+      { ...base, id: '2', categoria: 'outras' },
+      { ...base, id: '3', categoria: 'venda_peixe', responsavelPagamento: 'João' },
+    ];
+    const normalized = normalizeProjectState(state);
+    expect(normalized.locations.acre.custos.lancamentos.map(l => l.responsavelPagamento))
+      .toEqual(['João Silva', undefined, undefined]);
+    expect(normalizeProjectState(normalized)).toEqual(normalized);
+  });
+
   it('preserva receita com tipo e descrição no round-trip', () => {
     const state = normalizeProjectState({
       locations: {

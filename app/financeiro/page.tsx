@@ -30,8 +30,8 @@ const AdjustmentsHistory = dynamic(() => import('@/components/Financeiro/Adjustm
 export default function FinanceiroPage() {
   const { rows, groups, totals } = useProduction();
   const [history, setHistory] = useState(false);
-  const [phase, setPhase] = useState<Phase | 'todos'>('todos');
-  const selected = rows.filter((r) => phase === 'todos' || phase === r.phase);
+  const [phase, setPhase] = useState<Phase[]>([]);
+  const selected = rows.filter((r) => !phase.length || phase.includes(r.phase));
   return (
     <div className="mx-auto max-w-[1600px] min-w-0 px-4 py-5 lg:px-10 md:py-7 space-y-5">
       <div className="flex flex-wrap gap-4 justify-between items-center">

@@ -5,7 +5,12 @@ import { FilterSelect } from '@/components/ui/select';
 
 import { useState } from 'react';
 import { useStore } from '@/lib/store';
-import { anosDisponiveis, receitaTotalAnual, totalDespesasAnuais } from '@/lib/lancamentos';
+import {
+  anosDisponiveis,
+  custoMedioMensal,
+  receitaTotalAnual,
+  totalDespesasAnuais,
+} from '@/lib/lancamentos';
 import { formatMoney } from '@/lib/format';
 import {
   ArrowUpRight,
@@ -59,6 +64,7 @@ export default function CustosDashboard({ persistente }: { persistente: boolean 
     />
   );
   const costs = totalDespesasAnuais(entries);
+  const media = tab === 'resumo' ? custoMedioMensal(entries) : null;
   const income = receitaTotalAnual(entries);
   return (
     <div className="mx-auto max-w-[1600px] px-4 py-5 lg:px-10 md:py-7 space-y-5">
@@ -141,8 +147,8 @@ export default function CustosDashboard({ persistente }: { persistente: boolean 
         >
           <dl
             className={
-              'metric-strip grid grid-cols-2 md:grid-cols-3 gap-3 ' +
-              (showChart ? 'lg:grid-cols-2 ' : 'lg:gap-5')
+              'metric-strip grid grid-cols-2 gap-3 ' +
+              (showChart ? 'md:grid-cols-3 lg:grid-cols-2' : 'lg:grid-cols-4 lg:gap-5')
             }
           >
             {[
@@ -151,7 +157,8 @@ export default function CustosDashboard({ persistente }: { persistente: boolean 
                 value: income - costs,
                 icon: Wallet,
                 style:
-                  'bg-[#094859] bg-[url(/lago.svg)] bg-right-bottom bg-no-repeat bg-[length:auto_100%] text-white max-md:col-span-2',
+                  'bg-[#094859] bg-[url(/lago.svg)] bg-right-bottom bg-no-repeat bg-[length:auto_100%] text-white' +
+                  (showChart ? ' max-md:col-span-2' : ''),
                 tone: 'text-[#8be7d5]',
               },
               {
@@ -168,11 +175,29 @@ export default function CustosDashboard({ persistente }: { persistente: boolean 
                 style: 'bg-card border',
                 tone: 'text-emerald-700 bg-emerald-50',
               },
-            ].map(({ label, value, icon: Icon, style, tone }, i) => (
+              ...(media
+                ? [
+                    {
+                      label: 'Custo médio mensal',
+                      value: media.valor,
+                      icon: CalendarDays,
+                      style: 'bg-card border',
+                      tone: 'text-primary bg-accent',
+                      detail:
+                        media.meses === 0
+                          ? 'Sem custos registrados'
+                          : media.meses === 1
+                            ? '1 mês com custos'
+                            : media.meses + ' meses com custos',
+                    },
+                  ]
+                : []),
+            ].map(({ label, value, icon: Icon, style, tone, detail }, i) => (
               <div
                 key={label}
                 className={
-                  'relative isolate overflow-hidden rounded-2xl p-4 xl:px-5 lg:py-5 shadow-xs flex flex-col justify-center @container ' +
+                  'relative isolate overflow-hidden rounded-2xl p-4 xl:px-5 lg:py-5 shadow-xs flex flex-col @container ' +
+                  (showChart ? 'justify-center ' : 'justify-start ') +
                   style +
                   (showChart && i === 0 ? ' lg:col-span-2' : '')
                 }
@@ -188,6 +213,11 @@ export default function CustosDashboard({ persistente }: { persistente: boolean 
                 </dt>
                 <dd className="mt-2 text-lg @min-[175px]:text-xl @min-[210px]:text-2xl @min-[270px]:text-[28px] font-semibold tracking-tight tabular-nums break-words">
                   {formatMoney(value)}
+                  {detail && (
+                    <span className="block mt-1 text-xs font-normal tracking-normal text-muted-foreground">
+                      {detail}
+                    </span>
+                  )}
                 </dd>
               </div>
             ))}

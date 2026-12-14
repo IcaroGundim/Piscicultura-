@@ -88,6 +88,7 @@ function LancamentoForm({
   const [precoUnitario, setPrecoUnitario] = useState(
     initial ? String(initial.precoUnitario).replace('.', ',') : ''
   );
+  const [responsavel, setResponsavel] = useState(initial?.responsavelPagamento ?? '');
   const [descricao, setDescricao] = useState(initial?.descricao ?? '');
   const [tankOrigemId, setTankOrigemId] = useState<number | null>(null);
   const [qtdPeixes, setQtdPeixes] = useState('');
@@ -106,8 +107,13 @@ function LancamentoForm({
     podeVincularTanque &&
     tankOrigemId != null &&
     (qtdPeixesNum <= 0 || qtdPeixesNum > (saldoOrigem ?? 0));
+  const exigeResponsavel = !isReceita && (!initial || !!initial.responsavelPagamento);
   const bloqueado =
-    invalido || quantidadeNum <= 0 || precoUnitarioNum <= 0 || !Number.isFinite(total);
+    (exigeResponsavel && !responsavel.trim()) ||
+    invalido ||
+    quantidadeNum <= 0 ||
+    precoUnitarioNum <= 0 ||
+    !Number.isFinite(total);
   const titulo = initial
     ? isReceita
       ? 'Editar receita'
@@ -132,6 +138,7 @@ function LancamentoForm({
         categoria,
         quantidade: quantidadeNum,
         precoUnitario: precoUnitarioNum,
+        ...(!isReceita && responsavel.trim() ? { responsavelPagamento: responsavel.trim() } : {}),
         descricao: desc || undefined,
       },
       vinculo
@@ -322,6 +329,28 @@ function LancamentoForm({
                 </p>
               )}
             </div>
+          )}
+
+          {!isReceita && (
+            <label className="block">
+              <span className="flex items-baseline justify-between text-xs">
+                <span className="font-semibold text-muted-foreground">
+                  Responsável pelo pagamento
+                </span>
+                <span className="text-[10px] text-muted-foreground/70">
+                  {exigeResponsavel ? 'obrigatório' : 'opcional'}
+                </span>
+              </span>
+              <input
+                type="text"
+                required={exigeResponsavel}
+                value={responsavel}
+                onChange={(e) => setResponsavel(e.target.value)}
+                placeholder="Nome de quem pagou"
+                maxLength={100}
+                className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
+              />
+            </label>
           )}
 
           <label className="block">

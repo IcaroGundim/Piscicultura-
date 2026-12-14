@@ -14,6 +14,7 @@ import {
   Wrench,
   Fish,
   Fuel,
+  UserRound,
   Users,
   Boxes,
   Package,
@@ -43,6 +44,7 @@ import {
 } from '@/lib/lancamentos';
 import { useStore, type VendaVinculo } from '@/lib/store';
 
+import { CheckboxFilter, toggleFilter } from '@/components/ui/CheckboxFilter';
 import { FilterSelect } from '@/components/ui/select';
 import ConfirmPopover from '@/components/ui/ConfirmPopover';
 import LancamentoDialog from './LancamentoDialog';
@@ -87,7 +89,7 @@ export default function LancamentosPanel({
   const [exporting, setExporting] = useState(false);
 
   const [mes, setMes] = useState(0);
-  const [categoriaFiltro, setCategoriaFiltro] = useState<CategoriaLancamento | 'todas'>('todas');
+  const [categoriaFiltro, setCategoriaFiltro] = useState<CategoriaLancamento[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Lancamento | null>(null);
 
@@ -110,7 +112,7 @@ export default function LancamentosPanel({
     return lancamentos
       .filter(filtroTipo)
       .filter((l) => l.ano === anoFiltro && (!mes || l.mes === mes))
-      .filter((l) => categoriaFiltro === 'todas' || l.categoria === categoriaFiltro)
+      .filter((l) => !categoriaFiltro.length || categoriaFiltro.includes(l.categoria))
       .sort((a, b) => b.mes - a.mes || b.id.localeCompare(a.id));
   }, [lancamentos, mes, anoFiltro, categoriaFiltro, tipoAtivo]);
 
@@ -130,7 +132,7 @@ export default function LancamentosPanel({
 
   const handleTipoChange = (next: TipoLancamento) => {
     setTipoAtivo(next);
-    setCategoriaFiltro('todas');
+    setCategoriaFiltro([]);
   };
 
   const handleNew = () => {
@@ -151,7 +153,8 @@ export default function LancamentosPanel({
     }
     setAnoFiltro(input.ano);
     if (mes) setMes(input.mes);
-    if (categoriaFiltro !== 'todas') setCategoriaFiltro(input.categoria);
+    if (categoriaFiltro.length && !categoriaFiltro.includes(input.categoria))
+      setCategoriaFiltro([...categoriaFiltro, input.categoria]);
   };
 
   const handleRemove = (id: string) => {
@@ -181,7 +184,7 @@ export default function LancamentosPanel({
 
   const tipoLabel = isReceitaAtivo ? 'receita' : 'lançamento';
   const resultsKey = [tipoAtivo, mes, categoriaFiltro, anoFiltro].join('-');
-  const filtered = categoriaFiltro !== 'todas' || mes !== 0;
+  const filtered = categoriaFiltro.length > 0 || mes !== 0;
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(310px,29%)]">
       <section
@@ -248,23 +251,18 @@ export default function LancamentosPanel({
                 })),
               ]}
             />
-            <FilterSelect<CategoriaLancamento | 'todas'>
+            <CheckboxFilter<CategoriaLancamento>
+              allLabel="Todas as categorias"
+              plural="categorias"
               label="Categoria"
               value={categoriaFiltro}
               onChange={setCategoriaFiltro}
               icon={<Layers className="text-primary @max-[450px]:hidden" />}
-              className="min-w-0 flex-[1.2] @min-[340px]:max-w-64 @max-[340px]:col-start-1 data-[size=default]:h-10 @max-[450px]:text-xs @max-[450px]:px-2"
-              options={[
-                {
-                  value: 'todas',
-                  label: 'Todas as categorias',
-                  icon: <Layers className="text-primary" />,
-                },
-                ...categorias.map((c) => {
-                  const Icon = icons[c];
-                  return { value: c, label: labels[c], icon: <Icon className="text-primary" /> };
-                }),
-              ]}
+              className="min-w-0 flex-[1.2] @min-[340px]:max-w-64 @max-[340px]:col-start-1 @max-[450px]:text-xs @max-[450px]:px-2"
+              options={categorias.map((c) => {
+                const Icon = icons[c];
+                return { value: c, label: labels[c], icon: <Icon className="text-primary" /> };
+              })}
             />
             {filtered && (
               <button
@@ -273,7 +271,7 @@ export default function LancamentosPanel({
                 className="text-primary rounded-lg size-9 shrink-0 grid place-items-center hover:bg-accent @max-[340px]:col-start-2 @max-[340px]:row-start-1 @max-[340px]:row-span-2"
                 onClick={() => {
                   setMes(0);
-                  setCategoriaFiltro('todas');
+                  setCategoriaFiltro([]);
                 }}
               >
                 <FilterX size={17} />
@@ -339,6 +337,14 @@ export default function LancamentosPanel({
                           </span>
                           <div className="min-w-0">
                             <span className="font-medium">{catLabel}</span>
+                            {l.responsavelPagamento && !isReceitaAtivo && (
+                              <span className="mt-1 flex items-center gap-1 text-xs font-medium text-primary">
+                                <UserRound size={13} aria-hidden className="shrink-0" />
+                                <span className="max-w-72 [overflow-wrap:anywhere]">
+                                  Pago por {l.responsavelPagamento}
+                                </span>
+                              </span>
+                            )}
                             {l.descricao && (
                               <span className="mt-0.5 block max-w-72 [overflow-wrap:anywhere] text-xs text-muted-foreground">
                                 {l.descricao}
@@ -438,8 +444,8 @@ export default function LancamentosPanel({
             return (
               <button
                 key={cat}
-                onClick={() => setCategoriaFiltro(categoriaFiltro === cat ? 'todas' : cat)}
-                aria-pressed={categoriaFiltro === cat}
+                onClick={() => setCategoriaFiltro(toggleFilter(categoriaFiltro, cat))}
+                aria-pressed={categoriaFiltro.includes(cat)}
                 className="flex w-full text-left items-center gap-3 py-3 px-1 hover:bg-muted aria-pressed:bg-accent"
               >
                 <span className="grid place-items-center rounded-lg bg-accent text-primary size-9 shrink-0">
@@ -468,7 +474,7 @@ export default function LancamentosPanel({
         open={dialogOpen}
         anoPadrao={anoFiltro}
         mesPadrao={mes}
-        filtro={categoriaFiltro}
+        filtro={categoriaFiltro.length === 1 ? categoriaFiltro[0] : 'todas'}
         initial={editing}
         tipo={tipoAtivo}
         onClose={() => setDialogOpen(false)}

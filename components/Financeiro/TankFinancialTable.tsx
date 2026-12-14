@@ -19,7 +19,7 @@ export default function TankFinancialTable({
   phase,
 }: {
   rows: ProductionRow[];
-  phase: Phase | 'todos';
+  phase: Phase[];
 }) {
   const [sort, setSort] = useState<{ key: Key; asc: boolean }>({ key: 'id', asc: true });
   const sorted = [...rows].sort((a, b) => {
@@ -39,8 +39,8 @@ export default function TankFinancialTable({
           Detalhamento por tanque
         </h2>
         <span className="text-sm text-muted-foreground">
-          {phase === 'todos' ? 'Todas as fases' : PHASE_LABELS[phase]} · {rows.length}{' '}
-          {rows.length === 1 ? 'tanque' : 'tanques'}
+          {!phase.length ? 'Todas as fases' : phase.map((p) => PHASE_LABELS[p]).join(' · ')} ·{' '}
+          {rows.length} {rows.length === 1 ? 'tanque' : 'tanques'}
         </span>
       </div>
       <div className="overflow-auto max-h-[580px]">

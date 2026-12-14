@@ -1,6 +1,6 @@
 'use client';
 import { TabTrack } from '@/components/ui/navigation-motion';
-import { FilterSelect } from '@/components/ui/select';
+import { CheckboxFilter } from '@/components/ui/CheckboxFilter';
 
 import { useState } from 'react';
 import {
@@ -23,7 +23,7 @@ const metrics = [
   { key: 'weight', label: 'Biomassa', unit: 'kg' },
   { key: 'feed', label: 'Ração/mês', unit: 'sc/mês' },
 ] as const;
-type Filter = Phase | 'todos';
+type Filter = Phase[];
 export default function FishCountChart({
   rows,
   phase,
@@ -74,15 +74,14 @@ export default function FishCountChart({
               </button>
             ))}
           </TabTrack>
-          <FilterSelect<Filter>
+          <CheckboxFilter<Phase>
+            allLabel="Todas as fases"
+            plural="fases"
             label="Filtrar gráfico e tabela por fase"
             value={phase}
             onChange={onPhaseChange}
-            className="data-[size=default]:h-10 sm:w-44"
-            options={[
-              { value: 'todos', label: 'Todas as fases' },
-              ...phases.map((p) => ({ value: p, label: PHASE_LABELS[p] })),
-            ]}
+            className="sm:w-44"
+            options={phases.map((p) => ({ value: p, label: PHASE_LABELS[p] }))}
           />
         </div>
       </div>

@@ -9,6 +9,7 @@ import {
   totalPorCategoriaCustoPorMes,
   receitaTotalAnual,
   totalDespesasAnuais,
+  custoMedioMensal,
   anosDisponiveis,
   resumoMensal,
   resumoAnual,
@@ -186,5 +187,20 @@ describe('composicaoPorCategoria', () => {
     const custos2026 = composicaoPorCategoria(lancamentos, 'custo', 2026);
     expect(custos2026).toHaveLength(1);
     expect(custos2026[0].valor).toBe(700);
+  });
+});
+
+describe('custoMedioMensal', () => {
+  it('conta uma vez cada mês com custos, distinguindo os anos', () => {
+    expect(custoMedioMensal([
+      l({ precoUnitario: 50, quantidade: 2 }),
+      l({ precoUnitario: 20 }),
+      l({ ano: 2025, precoUnitario: 80 }),
+      l({ mes: 3, tipo: 'receita', categoria: 'venda_peixe' }),
+    ])).toEqual({ meses: 2, valor: 100 });
+  });
+
+  it('retorna zero sem custos', () => {
+    expect(custoMedioMensal([])).toEqual({ meses: 0, valor: 0 });
   });
 });

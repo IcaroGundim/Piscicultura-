@@ -109,6 +109,10 @@ function normalizeLancamento(raw: unknown): Lancamento | null {
     quantidade,
     precoUnitario,
   };
+  if (tipo === 'custo' && typeof r.responsavelPagamento === 'string') {
+    const nome = r.responsavelPagamento.trim().slice(0, 100).trimEnd();
+    if (nome) result.responsavelPagamento = nome;
+  }
   if (typeof r.descricao === 'string') {
     result.descricao = toCleanString(r.descricao);
   }
