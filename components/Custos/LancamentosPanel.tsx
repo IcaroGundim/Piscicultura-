@@ -10,18 +10,11 @@ import {
   Trash2,
   ReceiptText,
   FilterX,
-  Wheat,
-  Wrench,
-  Fish,
-  Fuel,
   UserRound,
-  Users,
-  Boxes,
-  Package,
-  ShoppingBag,
   CalendarDays,
   Layers,
 } from 'lucide-react';
+import { categoriaIcons } from './categoriaIcons';
 import { cn } from '@/lib/utils';
 import { formatMoney } from '@/lib/format';
 import {
@@ -95,17 +88,6 @@ export default function LancamentosPanel({
 
   const categorias: CategoriaLancamento[] =
     tipoAtivo === 'receita' ? [...CATEGORIAS_RECEITA] : [...CATEGORIAS_CUSTO];
-  const icons = {
-    racao: Wheat,
-    ferramentas: Wrench,
-    sal_grosso: Fish,
-    cal: Fuel,
-    mao_obra: Users,
-    outras: Boxes,
-    venda_peixe: Fish,
-    venda_processados: Package,
-    outras_receitas: ShoppingBag,
-  };
 
   const filtrados = useMemo(() => {
     const filtroTipo = tipoAtivo === 'receita' ? isReceita : isCusto;
@@ -260,7 +242,7 @@ export default function LancamentosPanel({
               icon={<Layers className="text-primary @max-[450px]:hidden" />}
               className="min-w-0 flex-[1.2] @min-[340px]:max-w-64 @max-[340px]:col-start-1 @max-[450px]:text-xs @max-[450px]:px-2"
               options={categorias.map((c) => {
-                const Icon = icons[c];
+                const Icon = categoriaIcons[c];
                 return { value: c, label: labels[c], icon: <Icon className="text-primary" /> };
               })}
             />
@@ -324,7 +306,7 @@ export default function LancamentosPanel({
               <tbody className="@max-[680px]:block divide-y divide-border/60 tabular-nums">
                 {filtrados.map((l) => {
                   const catLabel = labels[l.categoria] ?? l.categoria;
-                  const Icon = icons[l.categoria] ?? ReceiptText;
+                  const Icon = categoriaIcons[l.categoria] ?? ReceiptText;
                   return (
                     <tr
                       key={l.id}
@@ -439,7 +421,7 @@ export default function LancamentosPanel({
         </div>
         <div key={tipoAtivo} className="results-in divide-y divide-muted">
           {categorias.map((cat) => {
-            const Icon = icons[cat],
+            const Icon = categoriaIcons[cat],
               value = totaisAno[cat] ?? 0;
             return (
               <button
