@@ -76,8 +76,9 @@ export default function AdjustmentsHistory() {
           <p className="text-sm text-slate-400">Carregando histórico…</p>
         </div>
       ) : !erro && total > 0 ? (
-        <div className="max-h-80 flex-1 overflow-y-auto pr-1">
-          <div className="space-y-2">
+        // No desktop a lista ocupa a altura do card vizinho sem esticá-lo (rolagem interna).
+        <div className="relative flex-1 lg:min-h-80">
+          <div className="max-h-80 space-y-2 overflow-y-auto pr-1 lg:absolute lg:inset-0 lg:max-h-none">
             {events.map((ev) => {
               const isEntrada = ev.direcao === 'entrada';
               const delta = ev.saldoDepois - ev.saldoAntes;
