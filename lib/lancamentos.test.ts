@@ -14,6 +14,8 @@ import {
   resumoMensal,
   resumoAnual,
   composicaoPorCategoria,
+  chaveResponsavel,
+  responsaveisPagamento,
 } from './lancamentos';
 import type { Lancamento } from './types';
 
@@ -47,6 +49,29 @@ describe('getTipo / isCusto / isReceita', () => {
 describe('totalLancamento', () => {
   it('multiplica quantidade por preço unitário', () => {
     expect(totalLancamento(l({ quantidade: 10, precoUnitario: 5 }))).toBe(50);
+  });
+});
+
+describe('responsaveisPagamento', () => {
+  it('agrupa variações do mesmo nome e deixa custos sem responsável por último', () => {
+    expect(
+      responsaveisPagamento([
+        l({}),
+        l({ responsavelPagamento: 'Maria' }),
+        l({ responsavelPagamento: 'João  Silva' }),
+        l({ responsavelPagamento: ' joao silva ' }),
+        l({ tipo: 'receita', categoria: 'venda_peixe', responsavelPagamento: 'Pedro' }),
+      ])
+    ).toEqual([
+      { value: 'joao silva', label: 'João  Silva' },
+      { value: 'maria', label: 'Maria' },
+      { value: '', label: 'Sem responsável' },
+    ]);
+  });
+
+  it('gera chave vazia sem nome', () => {
+    expect(chaveResponsavel()).toBe('');
+    expect(chaveResponsavel('  ')).toBe('');
   });
 });
 
@@ -192,12 +217,14 @@ describe('composicaoPorCategoria', () => {
 
 describe('custoMedioMensal', () => {
   it('conta uma vez cada mês com custos, distinguindo os anos', () => {
-    expect(custoMedioMensal([
-      l({ precoUnitario: 50, quantidade: 2 }),
-      l({ precoUnitario: 20 }),
-      l({ ano: 2025, precoUnitario: 80 }),
-      l({ mes: 3, tipo: 'receita', categoria: 'venda_peixe' }),
-    ])).toEqual({ meses: 2, valor: 100 });
+    expect(
+      custoMedioMensal([
+        l({ precoUnitario: 50, quantidade: 2 }),
+        l({ precoUnitario: 20 }),
+        l({ ano: 2025, precoUnitario: 80 }),
+        l({ mes: 3, tipo: 'receita', categoria: 'venda_peixe' }),
+      ])
+    ).toEqual({ meses: 2, valor: 100 });
   });
 
   it('retorna zero sem custos', () => {

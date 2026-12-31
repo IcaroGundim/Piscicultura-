@@ -29,8 +29,10 @@ import {
   CATEGORIA_UNIDADES,
   CATEGORIAS_CUSTO,
   CATEGORIAS_RECEITA,
+  chaveResponsavel,
   isCusto,
   isReceita,
+  responsaveisPagamento,
   totalLancamento,
   totalPorCategoriaCusto,
   totalPorCategoriaReceita,
@@ -83,27 +85,47 @@ export default function LancamentosPanel({
 
   const [mes, setMes] = useState(0);
   const [categoriaFiltro, setCategoriaFiltro] = useState<CategoriaLancamento[]>([]);
+  const [responsavelSelecao, setResponsavelSelecao] = useState<string[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Lancamento | null>(null);
 
   const categorias: CategoriaLancamento[] =
     tipoAtivo === 'receita' ? [...CATEGORIAS_RECEITA] : [...CATEGORIAS_CUSTO];
 
+  const responsaveis = useMemo(
+    () => (tipoAtivo === 'custo' ? responsaveisPagamento(lancamentos) : []),
+    [lancamentos, tipoAtivo]
+  );
+  // Descarta seleções cujo responsável deixou de existir após uma edição ou exclusão.
+  const responsavelFiltro = useMemo(
+    () => responsavelSelecao.filter((r) => responsaveis.some((o) => o.value === r)),
+    [responsavelSelecao, responsaveis]
+  );
+  const doResponsavel = useMemo(
+    () =>
+      responsavelFiltro.length
+        ? lancamentos.filter((l) =>
+            responsavelFiltro.includes(chaveResponsavel(l.responsavelPagamento))
+          )
+        : lancamentos,
+    [lancamentos, responsavelFiltro]
+  );
+
   const filtrados = useMemo(() => {
     const filtroTipo = tipoAtivo === 'receita' ? isReceita : isCusto;
-    return lancamentos
+    return doResponsavel
       .filter(filtroTipo)
       .filter((l) => l.ano === anoFiltro && (!mes || l.mes === mes))
       .filter((l) => !categoriaFiltro.length || categoriaFiltro.includes(l.categoria))
       .sort((a, b) => b.mes - a.mes || b.id.localeCompare(a.id));
-  }, [lancamentos, mes, anoFiltro, categoriaFiltro, tipoAtivo]);
+  }, [doResponsavel, mes, anoFiltro, categoriaFiltro, tipoAtivo]);
 
   const totaisAno: Partial<Record<CategoriaLancamento, number>> = useMemo(() => {
-    const doAno = lancamentos.filter((l) => l.ano === anoFiltro && (!mes || l.mes === mes));
+    const doAno = doResponsavel.filter((l) => l.ano === anoFiltro && (!mes || l.mes === mes));
     return tipoAtivo === 'receita'
       ? totalPorCategoriaReceita(doAno)
       : totalPorCategoriaCusto(doAno);
-  }, [lancamentos, mes, anoFiltro, tipoAtivo]);
+  }, [doResponsavel, mes, anoFiltro, tipoAtivo]);
 
   const totalAno = Object.values(totaisAno).reduce((s, v) => s + v, 0);
 
@@ -115,6 +137,7 @@ export default function LancamentosPanel({
   const handleTipoChange = (next: TipoLancamento) => {
     setTipoAtivo(next);
     setCategoriaFiltro([]);
+    setResponsavelSelecao([]);
   };
 
   const handleNew = () => {
@@ -137,6 +160,9 @@ export default function LancamentosPanel({
     if (mes) setMes(input.mes);
     if (categoriaFiltro.length && !categoriaFiltro.includes(input.categoria))
       setCategoriaFiltro([...categoriaFiltro, input.categoria]);
+    const responsavel = chaveResponsavel(input.responsavelPagamento);
+    if (responsavelFiltro.length && !responsavelFiltro.includes(responsavel))
+      setResponsavelSelecao([...responsavelFiltro, responsavel]);
   };
 
   const handleRemove = (id: string) => {
@@ -165,8 +191,8 @@ export default function LancamentosPanel({
   const novoLabel = isReceitaAtivo ? 'Nova receita' : 'Novo lançamento';
 
   const tipoLabel = isReceitaAtivo ? 'receita' : 'lançamento';
-  const resultsKey = [tipoAtivo, mes, categoriaFiltro, anoFiltro].join('-');
-  const filtered = categoriaFiltro.length > 0 || mes !== 0;
+  const resultsKey = [tipoAtivo, mes, categoriaFiltro, responsavelFiltro, anoFiltro].join('-');
+  const filtered = categoriaFiltro.length > 0 || responsavelFiltro.length > 0 || mes !== 0;
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(310px,29%)]">
       <section
@@ -190,7 +216,12 @@ export default function LancamentosPanel({
               </button>
             ))}
           </TabTrack>
-          <div className="flex gap-2 @min-[500px]:ml-auto @min-[900px]:order-last">
+          <div
+            className={cn(
+              'flex gap-2 @min-[500px]:ml-auto',
+              isReceitaAtivo && '@min-[900px]:order-last'
+            )}
+          >
             <button
               disabled={!temDadosDoTipo || exporting}
               onClick={handleExportPdf}
@@ -208,14 +239,24 @@ export default function LancamentosPanel({
               {novoLabel}
             </button>
           </div>
-          <div className="flex items-center gap-2 min-w-0 w-full @max-[340px]:grid @max-[340px]:grid-cols-[1fr_auto] @min-[900px]:w-auto @min-[900px]:flex-1 @min-[900px]:border-l @min-[900px]:pl-4">
+          <div
+            className={cn(
+              'flex items-center gap-2 min-w-0 w-full @max-[340px]:grid @max-[340px]:grid-cols-[1fr_auto]',
+              isReceitaAtivo
+                ? '@min-[900px]:w-auto @min-[900px]:flex-1 @min-[900px]:border-l @min-[900px]:pl-4'
+                : '@max-[500px]:flex-wrap'
+            )}
+          >
             {' '}
             <FilterSelect<number>
               label="Mês"
               value={mes}
               onChange={setMes}
               icon={<CalendarDays className="text-primary @max-[450px]:hidden" />}
-              className="min-w-0 @max-[340px]:col-start-1 flex-1 @min-[500px]:flex-none @min-[500px]:w-44 data-[size=default]:h-10 @max-[450px]:text-xs @max-[450px]:px-2"
+              className={cn(
+                'min-w-0 @max-[340px]:col-start-1 flex-1 @min-[500px]:flex-none @min-[500px]:w-44 data-[size=default]:h-10 @max-[450px]:text-xs @max-[450px]:px-2',
+                !isReceitaAtivo && '@max-[500px]:basis-2/5 @min-[500px]:@max-[640px]:w-36'
+              )}
               options={[
                 {
                   value: 0,
@@ -240,12 +281,27 @@ export default function LancamentosPanel({
               value={categoriaFiltro}
               onChange={setCategoriaFiltro}
               icon={<Layers className="text-primary @max-[450px]:hidden" />}
-              className="min-w-0 flex-[1.2] @min-[340px]:max-w-64 @max-[340px]:col-start-1 @max-[450px]:text-xs @max-[450px]:px-2"
+              className={cn(
+                'min-w-0 flex-[1.2] @min-[340px]:max-w-64 @max-[340px]:col-start-1 @max-[450px]:text-xs @max-[450px]:px-2',
+                !isReceitaAtivo && '@max-[500px]:basis-2/5'
+              )}
               options={categorias.map((c) => {
                 const Icon = categoriaIcons[c];
                 return { value: c, label: labels[c], icon: <Icon className="text-primary" /> };
               })}
             />
+            {!isReceitaAtivo && (
+              <CheckboxFilter<string>
+                allLabel="Todos os responsáveis"
+                plural="responsáveis"
+                label="Responsável pelo pagamento"
+                value={responsavelFiltro}
+                onChange={setResponsavelSelecao}
+                icon={<UserRound className="text-primary @max-[450px]:hidden" />}
+                className="min-w-0 flex-[1.2] @min-[500px]:max-w-64 @max-[500px]:basis-[calc(100%-3rem)] @max-[340px]:col-start-1 @max-[450px]:text-xs @max-[450px]:px-2"
+                options={responsaveis}
+              />
+            )}
             {filtered && (
               <button
                 aria-label="Limpar filtros"
@@ -254,6 +310,7 @@ export default function LancamentosPanel({
                 onClick={() => {
                   setMes(0);
                   setCategoriaFiltro([]);
+                  setResponsavelSelecao([]);
                 }}
               >
                 <FilterX size={17} />
@@ -278,7 +335,7 @@ export default function LancamentosPanel({
             </h2>
             <p className="text-sm mt-1 text-muted-foreground">
               {filtered
-                ? 'Altere o mês ou a categoria para ver outros registros.'
+                ? 'Altere ou limpe os filtros para ver outros registros.'
                 : isReceitaAtivo
                   ? 'Registre uma venda para acompanhar as receitas.'
                   : 'Registre despesas com ração, insumos e mão de obra.'}

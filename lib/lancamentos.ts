@@ -81,6 +81,34 @@ export function totalLancamento(l: Lancamento): number {
   return (l.quantidade ?? 0) * (l.precoUnitario ?? 0);
 }
 
+/**
+ * Chave de agrupamento do responsável pelo pagamento. O nome é texto livre, então
+ * ignora maiúsculas, acentos e espaços extras. Vazia = custo sem responsável.
+ */
+export function chaveResponsavel(nome?: string): string {
+  return (nome ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+/** Responsáveis distintos dos custos, em ordem alfabética; "Sem responsável" por último. */
+export function responsaveisPagamento(
+  lancamentos: Lancamento[]
+): Array<{ value: string; label: string }> {
+  const nomes = new Map<string, string>();
+  for (const l of lancamentos) {
+    if (!isCusto(l)) continue;
+    const chave = chaveResponsavel(l.responsavelPagamento);
+    if (!nomes.has(chave)) nomes.set(chave, l.responsavelPagamento?.trim() || 'Sem responsável');
+  }
+  return Array.from(nomes, ([value, label]) => ({ value, label })).sort(
+    (a, b) => Number(!a.value) - Number(!b.value) || a.label.localeCompare(b.label, 'pt-BR')
+  );
+}
+
 export function totalPorCategoriaCusto(lancamentos: Lancamento[]): Record<CategoriaCusto, number> {
   const acc: Record<CategoriaCusto, number> = {
     racao: 0,
